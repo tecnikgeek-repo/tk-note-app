@@ -86,7 +86,7 @@ jobs:
           retention-days: 7
 
       - name: Carica auto-update su Dropbox
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.HA_DROPBOX == 'true'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && env.HA_DROPBOX == 'true'
         env:
           DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
           DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
@@ -105,7 +105,7 @@ jobs:
             --header "Content-Type: application/octet-stream" \
             --data-binary @build/app/outputs/flutter-apk/app-release.apk > /dev/null
           printf '{"versionCode":%s,"versionName":"%s","apkUrl":"%s","note":"%s"}' \
-            "$CODICE" "$NOME" "$APK_DIRECT_URL" "$(git log -1 --pretty=%s | tr -d '"')" > note-version.json
+            "$CODICE" "$NOME" "$APK_DIRECT_URL" "$(git log -1 --pretty=%s | tr -d '"' | sed 's/ *\[skip ci\]//; s/^tk-note [0-9.]*: //')" > note-version.json
           curl -s -X POST https://content.dropboxapi.com/2/files/upload \
             --header "Authorization: Bearer $TOKEN" \
             --header "Dropbox-API-Arg: {\"path\":\"/note-version.json\",\"mode\":\"overwrite\"}" \
@@ -115,7 +115,7 @@ jobs:
 
       # tag del codice sorgente di questa versione (link «Codice sorgente» nell'app: /tree/v<versione>)
       - name: Tag della versione
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.HA_DROPBOX == 'true'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && env.HA_DROPBOX == 'true'
         run: |
           VERSIONE=$(grep -m1 '^version:' pubspec.yaml | sed 's/version: //' | tr -d ' \r')
           NOME=${VERSIONE%%+*}
