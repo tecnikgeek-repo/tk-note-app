@@ -1,0 +1,359 @@
+// Impostazioni: PIN e impronta, copia di sicurezza, archivio e cestino.
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../app.dart';
+import '../dati/archivio.dart';
+import '../dati/drive.dart';
+import '../dati/formati.dart';
+import '../dati/modelli.dart';
+import '../tema.dart';
+import 'comuni.dart';
+import 'sicurezza.dart';
+
+class SchermataImpostazioni extends StatefulWidget {
+  const SchermataImpostazioni({super.key});
+
+  @override
+  State<SchermataImpostazioni> createState() => _SchermataImpostazioniState();
+}
+
+class _SchermataImpostazioniState extends State<SchermataImpostazioni> {
+  bool _bio = false, _occupata = false;
+
+  @override
+  void initState() {
+    super.initState();
+    biometriaDisponibile().then((v) {
+      if (mounted) setState(() => _bio = v);
+    });
+  }
+
+  void _ridisegna() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _togliPin() async {
+    if ([...archivio.note, ...archivio.archiviate].any((n) => n.protetta) ||
+        archivio.cestino.any((o) => o is Nota && o.protetta)) {
+      avviso(context, 'Prima togli la protezione alle note protette.');
+      return;
+    }
+    if (!await chiediPin(context, 'Togli il PIN', biometria: false)) return;
+    await impostazioni.rimuoviPin();
+    _ridisegna();
+  }
+
+  Future<void> _copia() async {
+    if (impostazioni.haPin && !await chiediPin(context, 'Copia di sicurezza')) return;
+    setState(() => _occupata = true);
+    File? f;
+    try {
+      final d = DateTime.now();
+      String due(int n) => n.toString().padLeft(2, '0');
+      f = File('${(await getTemporaryDirectory()).path}/tk-note-${d.year}-${due(d.month)}-${due(d.day)}.zip');
+      await archivio.creaCopia(f);
+      await SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: 'application/zip')]));
+    } catch (e) {
+      if (mounted) avviso(context, fraseErrore('Copia non riuscita.', e));
+    } finally {
+      if (mounted) setState(() => _occupata = false);
+    }
+  }
+
+  Future<void> _ripristina() async {
+    if (impostazioni.haPin && !await chiediPin(context, 'Rimetti una copia')) return;
+    File? temp;
+    try {
+      final f = await FilePicker.pickFile();
+      if (f == null || !mounted) return;
+      final si = await conferma(context, 'Rimettere questa copia?',
+          'Tutte le note, le cartelle e i documenti di questo telefono vengono sostituiti da quelli di «${f.name}». Non si può annullare.',
+          si: 'Sostituisci');
+      if (!si || !mounted) return;
+      setState(() => _occupata = true);
+      temp = File('${(await getTemporaryDirectory()).path}/ripristino.zip');
+      await f.readAsByteStream().cast<List<int>>().pipe(temp.openWrite());
+      await archivio.ripristinaCopia(temp);
+      if (mounted) avviso(context, 'Copia rimessa');
+    } catch (e) {
+      if (mounted) avviso(context, fraseErrore('Non sono riuscito a rimettere la copia.', e));
+    } finally {
+      try {
+        if (temp != null && temp.existsSync()) temp.deleteSync();
+      } catch (_) {}
+      if (mounted) setState(() => _occupata = false);
+    }
+  }
+
+  Future<void> _collegaDrive() async {
+    if (impostazioni.haPin && !await chiediPin(context, 'Collega Google Drive')) return;
+    if (!mounted) return;
+    final si = await conferma(
+        context,
+        'Collegare Google Drive?',
+        'Note, cartelle e documenti vengono salvati nello spazio riservato a tk-note del tuo Google Drive e restano uguali su '
+            'tutti i telefoni collegati allo stesso account. tk-note non vede gli altri tuoi file.\n\n'
+            'Anche il testo delle note protette viene salvato lì. Il PIN resta su questo telefono: se colleghi altri telefoni, '
+            'imposta un PIN anche su quelli.',
+        si: 'Collega');
+    if (!si || !mounted) return;
+    setState(() => _occupata = true);
+    try {
+      if (!await AccessoGoogle.collega()) return;
+      await impostazioni.impostaDrive(true);
+      regista.cambia(sincronizzaDrive);
+      regista.subito().ignore();
+    } catch (e) {
+      if (mounted) avviso(context, fraseErrore('Non sono riuscito a collegare Google Drive.', e));
+    } finally {
+      if (mounted) setState(() => _occupata = false);
+    }
+  }
+
+  Future<void> _scollegaDrive() async {
+    final s = await scegli<String>(context, 'Scollega Google Drive', const [
+      ('tieni', Icons.link_off_rounded, 'Scollega e lascia i dati su Drive'),
+      ('cancella', Icons.delete_forever_rounded, 'Scollega e cancella i dati su Drive'),
+    ]);
+    if (s == null || !mounted) return;
+    if (s == 'cancella' &&
+        !await conferma(context, 'Cancellare i dati su Drive?',
+            'Quello che c\'è su questo telefono resta. Gli altri telefoni collegati lo caricheranno di nuovo: scollega prima quelli.',
+            si: 'Cancella')) {
+      return;
+    }
+    if (regista.inCorso) {
+      if (mounted) avviso(context, 'Sto sincronizzando: riprova fra poco.');
+      return;
+    }
+    setState(() => _occupata = true);
+    try {
+      regista.cambia(null);
+      if (s == 'cancella') await sincronizzatoreDrive(await getTemporaryDirectory()).svuota();
+      await AccessoGoogle.scollega();
+      await impostazioni.impostaDrive(false);
+      await impostazioni.impostaUltimaSync(0);
+      if (mounted) avviso(context, 'Google Drive scollegato');
+    } catch (e) {
+      regista.cambia(sincronizzaDrive);
+      if (mounted) avviso(context, fraseErrore('Non sono riuscito a scollegare Google Drive.', e));
+    } finally {
+      if (mounted) setState(() => _occupata = false);
+    }
+  }
+
+  List<Widget> _drive() => [
+        if (!impostazioni.drive)
+          _voce(Icons.cloud_rounded, 'Collega Google Drive', 'Le stesse note su tutti i tuoi telefoni', _collegaDrive)
+        else ...[
+          ListenableBuilder(
+            listenable: regista,
+            builder: (_, _) => _voce(
+                Icons.cloud_done_rounded,
+                'Sincronizza adesso',
+                regista.inCorso
+                    ? 'Sto sincronizzando…'
+                    : [
+                        if (regista.esito.isNotEmpty) regista.esito,
+                        if (impostazioni.ultimaSync > 0) 'Ultima volta: ${dataOra(impostazioni.ultimaSync)}',
+                      ].join(' · '),
+                () => regista.subito()),
+          ),
+          ListenableBuilder(
+            listenable: regista,
+            builder: (_, _) => regista.esito.startsWith('Ricollega')
+                ? _voce(Icons.login_rounded, 'Ricollega Google Drive', null, _collegaDrive)
+                : const SizedBox.shrink(),
+          ),
+          _voce(Icons.link_off_rounded, 'Scollega Google Drive', null, _scollegaDrive),
+        ],
+      ];
+
+  Widget _voce(IconData i, String titolo, String? sotto, VoidCallback onTap) => ListTile(
+        leading: Icon(i, color: accento),
+        title: Text(titolo, style: const TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: sotto == null ? null : Text(sotto, style: const TextStyle(color: grigio500, fontSize: 12.5)),
+        trailing: const Icon(Icons.chevron_right_rounded, color: grigio300),
+        onTap: _occupata ? null : onTap,
+      );
+
+  Widget _interruttore(String titolo, bool v, Future<void> Function(bool) f) => SwitchListTile(
+        activeTrackColor: accento,
+        value: v,
+        title: Text(titolo, style: const TextStyle(fontWeight: FontWeight.w700)),
+        onChanged: (x) async {
+          await f(x);
+          _ridisegna();
+        },
+      );
+
+  Widget _sezione(String titolo, List<Widget> voci) => Padding(
+        padding: const EdgeInsets.only(bottom: 18),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 8), child: TitoloSezione(titolo)),
+          CardTk(padding: const EdgeInsets.symmetric(vertical: 4), child: Column(children: voci)),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: Column(children: [
+          TestataSemplice(titolo: 'Impostazioni', indietro: () => Navigator.maybePop(context)),
+          if (_occupata) const LinearProgressIndicator(),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(14, 16, 14, 24 + MediaQuery.of(context).padding.bottom),
+              children: [
+                _sezione('Le tue note', [
+                  _voce(Icons.archive_rounded, 'Archivio', 'Note messe da parte',
+                      () => vai(context, const SchermataArchivio())),
+                  _voce(Icons.delete_rounded, 'Cestino', 'Recupera quello che hai eliminato',
+                      () => vai(context, const SchermataCestino())),
+                ]),
+                _sezione('Sicurezza', [
+                  _voce(Icons.pin_rounded, impostazioni.haPin ? 'Cambia PIN' : 'Imposta un PIN',
+                      impostazioni.haPin ? null : 'Serve per proteggere le note', () async {
+                    if (await impostaPin(context) && context.mounted) avviso(context, 'PIN salvato');
+                    _ridisegna();
+                  }),
+                  if (impostazioni.haPin) ...[
+                    _interruttore('Chiedi il PIN per aprire l\'app', impostazioni.bloccoApp, (v) async {
+                      if (!v && !await chiediPin(context, 'Scrivi il PIN')) return;
+                      await impostazioni.impostaBloccoApp(v);
+                    }),
+                    if (_bio)
+                      _interruttore('Usa impronta o volto', impostazioni.biometria, (v) async {
+                        if (v && !await chiediPin(context, 'Scrivi il PIN', biometria: false)) return;
+                        await impostazioni.impostaBiometria(v);
+                      }),
+                    _voce(Icons.no_encryption_rounded, 'Togli il PIN', null, _togliPin),
+                  ],
+                ]),
+                _sezione('Google Drive', _drive()),
+                _sezione('Copia di sicurezza', [
+                  _voce(Icons.backup_rounded, 'Crea una copia',
+                      'Un file con tutto: note, cartelle e documenti. Chi ha il file può leggerlo, anche le note protette.', _copia),
+                  _voce(Icons.restore_rounded, 'Rimetti una copia', 'Sostituisce quello che c\'è ora nell\'app', _ripristina),
+                ]),
+              ],
+            ),
+          ),
+        ]),
+      );
+}
+
+class SchermataArchivio extends StatelessWidget {
+  const SchermataArchivio({super.key});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: archivio,
+        builder: (context, _) {
+          final note = archivio.archiviate;
+          return Scaffold(
+            body: Column(children: [
+              TestataSemplice(titolo: 'Archivio', indietro: () => Navigator.maybePop(context)),
+              Expanded(
+                child: ListView(
+                  padding: EdgeInsets.fromLTRB(14, 14, 14, 24 + MediaQuery.of(context).padding.bottom),
+                  children: note.isEmpty
+                      ? const [StatoVuoto(Icons.archive_rounded, 'Archivio vuoto', 'Qui trovi le note che archivi')]
+                      : elencoNote(note),
+                ),
+              ),
+            ]),
+          );
+        },
+      );
+}
+
+class SchermataCestino extends StatelessWidget {
+  const SchermataCestino({super.key});
+
+  Future<void> _tocca(BuildContext context, Object o, String nome) async {
+    final s = await scegli<String>(context, nome, const [
+      ('ripristina', Icons.restore_from_trash_rounded, 'Ripristina'),
+      ('elimina', Icons.delete_forever_rounded, 'Elimina per sempre'),
+    ]);
+    if (s == null || !context.mounted) return;
+    if (s == 'ripristina') {
+      final ok = await archivio.ripristina(o);
+      if (context.mounted) {
+        avviso(context, ok ? 'Ripristinato' : 'Prima ripristina la cartella che conteneva questo documento.');
+      }
+      return;
+    }
+    if (o is Nota && o.protetta && !await chiediPin(context, 'Nota protetta')) return;
+    if (!context.mounted) return;
+    final si = await conferma(context, 'Eliminare per sempre?',
+        o is Cartella ? '«$nome» e tutto quello che contiene non si potranno più recuperare.' : '«$nome» non si potrà più recuperare.');
+    if (si) await archivio.elimina(o);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: archivio,
+        builder: (context, _) {
+          final l = archivio.cestino;
+          return Scaffold(
+            body: Column(children: [
+              TestataSemplice(titolo: 'Cestino', indietro: () => Navigator.maybePop(context), azioni: [
+                if (l.isNotEmpty)
+                  AzioneTk(Icons.delete_sweep_rounded, 'Svuota', () async {
+                    if (l.any((o) => o is Nota && o.protetta) && !await chiediPin(context, 'Note protette')) return;
+                    if (!context.mounted) return;
+                    if (await conferma(context, 'Svuotare il cestino?', 'Quello che c\'è dentro non si potrà più recuperare.',
+                        si: 'Svuota')) {
+                      await archivio.svuotaCestino();
+                    }
+                  }),
+              ]),
+              Expanded(
+                child: ListView(
+                  padding: EdgeInsets.fromLTRB(14, 14, 14, 24 + MediaQuery.of(context).padding.bottom),
+                  children: [
+                    if (l.isEmpty)
+                      const StatoVuoto(Icons.delete_outline_rounded, 'Cestino vuoto', 'Qui trovi quello che elimini'),
+                    for (final o in l)
+                      Builder(builder: (context) {
+                        final (nome, icona, colore) = switch (o) {
+                          Cartella c => (c.nome, c.cliente ? Icons.person_rounded : Icons.folder_rounded, coloreNota(c.colore).striscia),
+                          Nota n => (n.nomeVisibile, n.lista ? Icons.checklist_rounded : Icons.sticky_note_2_rounded, coloreNota(n.colore).striscia),
+                          Documento d => (d.nome, aspettoDoc(d.tipo).$1, aspettoDoc(d.tipo).$2),
+                          _ => ('', Icons.help_rounded, grigio500),
+                        };
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: CardTk(
+                            padding: const EdgeInsets.all(12),
+                            onTap: () => _tocca(context, o, nome),
+                            child: Row(children: [
+                              IconaRiga(icona, colore),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  Text(nome,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(color: navy, fontSize: 15, fontWeight: FontWeight.w800)),
+                                  Text('Eliminato: ${dataBreve(Archivio.quandoCestinato(o))}',
+                                      style: const TextStyle(color: grigio500, fontSize: 12.5)),
+                                ]),
+                              ),
+                            ]),
+                          ),
+                        );
+                      }),
+                  ],
+                ),
+              ),
+            ]),
+          );
+        },
+      );
+}

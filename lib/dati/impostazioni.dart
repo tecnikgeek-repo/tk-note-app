@@ -1,0 +1,87 @@
+// Impostazioni di tk-note: PIN, impronta, come si vedono le note.
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+enum Ordine {
+  modifica('Ultima modifica'),
+  creazione('Data di creazione'),
+  titolo('Ordine alfabetico'),
+  colore('Ordina per colore'),
+  promemoria('Promemoria');
+
+  const Ordine(this.etichetta);
+  final String etichetta;
+}
+
+class Impostazioni {
+  Impostazioni._(this._p, this._sicuro);
+
+  final SharedPreferences _p;
+  final FlutterSecureStorage _sicuro;
+  String _pin = '';
+
+  static Future<Impostazioni> carica({FlutterSecureStorage? sicuro}) async {
+    final i = Impostazioni._(await SharedPreferences.getInstance(), sicuro ?? const FlutterSecureStorage());
+    i._pin = await i._sicuro.read(key: 'pin') ?? '';
+    return i;
+  }
+
+  bool get haPin => _pin.isNotEmpty;
+  bool get biometria => _p.getBool('biometria') ?? false;
+
+  /// PIN chiesto anche per aprire l'app (altrimenti solo per le note protette).
+  bool get bloccoApp => haPin && (_p.getBool('blocco_app') ?? false);
+  bool get drive => _p.getBool('drive') ?? false;
+  Future<void> impostaDrive(bool v) => _p.setBool('drive', v);
+
+  int get ultimaSync => _p.getInt('ultima_sync') ?? 0;
+  Future<void> impostaUltimaSync(int v) => _p.setInt('ultima_sync', v);
+
+  /// Nome casuale di questo telefono, per il suo file su Drive.
+  String get dispositivo {
+    var d = _p.getString('dispositivo');
+    if (d == null) {
+      final r = Random.secure();
+      d = List.generate(8, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+      _p.setString('dispositivo', d);
+    }
+    return d;
+  }
+
+  bool get griglia => _p.getBool('griglia') ?? false;
+  Ordine get ordine => Ordine.values[(_p.getInt('ordine') ?? 0).clamp(0, Ordine.values.length - 1)];
+  int get coloreNuove => _p.getInt('colore_nuove') ?? 2;
+
+  Future<void> impostaBiometria(bool v) => _p.setBool('biometria', v);
+  Future<void> impostaBloccoApp(bool v) => _p.setBool('blocco_app', v);
+  Future<void> impostaGriglia(bool v) => _p.setBool('griglia', v);
+  Future<void> impostaOrdine(Ordine v) => _p.setInt('ordine', v.index);
+  Future<void> impostaColoreNuove(int v) => _p.setInt('colore_nuove', v);
+
+  // PIN: si salva solo l'impronta, con un pezzo casuale davanti («sale:impronta»), nella memoria protetta
+  static String _impronta(String sale, String pin) => sha256.convert(utf8.encode('$sale:$pin')).toString();
+
+  bool verificaPin(String pin) {
+    final pezzi = _pin.split(':');
+    return pezzi.length == 2 && _impronta(pezzi[0], pin) == pezzi[1];
+  }
+
+  Future<void> salvaPin(String pin) async {
+    final r = Random.secure();
+    final sale = List.generate(16, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+    final v = '$sale:${_impronta(sale, pin)}';
+    await _sicuro.write(key: 'pin', value: v);
+    _pin = v;
+  }
+
+  Future<void> rimuoviPin() async {
+    await _sicuro.delete(key: 'pin');
+    _pin = '';
+    await _p.setBool('biometria', false);
+    await _p.setBool('blocco_app', false);
+  }
+}

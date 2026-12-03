@@ -1,0 +1,373 @@
+// Schermata principale: Note, Cartelle, Calendario, Cerca.
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:table_calendar/table_calendar.dart';
+
+import '../app.dart';
+import '../dati/formati.dart';
+import '../dati/impostazioni.dart';
+import '../dati/modelli.dart';
+import '../dati/promemoria.dart';
+import '../tema.dart';
+import '../tk_pro.dart';
+import 'cartella.dart';
+import 'comuni.dart';
+import 'impostazioni.dart';
+
+class SchermataHome extends StatefulWidget {
+  const SchermataHome({super.key, this.crash, this.scheda = 0, this.onPronta});
+
+  final String? crash;
+  final int scheda;
+
+  /// Finito il benvenuto: si può aprire la nota toccata da una notifica o da un riquadro.
+  final VoidCallback? onPronta;
+
+  @override
+  State<SchermataHome> createState() => _SchermataHomeState();
+}
+
+class _SchermataHomeState extends State<SchermataHome> {
+  late int _scheda = widget.scheda;
+  int? _colore;
+  String _cerca = '';
+  final _campoCerca = TextEditingController();
+  DateTime _giorno = DateTime.now(), _mese = DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await benvenutoTk(context, righeExtra: const [
+        'Note, clienti e documenti restano **su questo telefono**. Dalle Impostazioni puoi collegare il tuo **Google Drive** o fare una **copia di sicurezza**.'
+      ]);
+      if (!mounted) return;
+      if (widget.crash != null) await _mostraCrash(widget.crash!);
+      widget.onPronta?.call();
+      if (!mounted) return;
+      if (configTk.manifestUrl.isNotEmpty) proponiAggiornamento(context, avvisaSeAggiornata: false);
+      invitoCaffe(context, puoMostrare: () => ModalRoute.of(context)?.isCurrent ?? false);
+    });
+  }
+
+  @override
+  void dispose() {
+    _campoCerca.dispose();
+    super.dispose();
+  }
+
+  Future<void> _mostraCrash(String testo) => showDialog<void>(
+        context: context,
+        builder: (d) => AlertDialog(
+          title: const Text("L'app si era chiusa per un errore"),
+          content: const Text(
+              'Le tue note sono al sicuro. Se succede ancora, premi «Copia i dettagli» e mandali a TecnikGeek.'),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: testo));
+                avviso(context, 'Copiato: incollalo in un messaggio a TecnikGeek');
+              },
+              child: const Text('Copia i dettagli'),
+            ),
+            FilledButton(onPressed: () => Navigator.pop(d), child: const Text('Continua')),
+          ],
+        ),
+      );
+
+  Future<void> _ordina() async {
+    final o = await scegli<Ordine>(
+        context, 'Ordina le note', [for (final o in Ordine.values) (o, _icone[o]!, o.etichetta)],
+        attuale: impostazioni.ordine);
+    if (o == null) return;
+    await impostazioni.impostaOrdine(o);
+    if (mounted) setState(() {});
+  }
+
+  static const _icone = {
+    Ordine.modifica: Icons.schedule_rounded,
+    Ordine.creazione: Icons.event_rounded,
+    Ordine.titolo: Icons.sort_by_alpha_rounded,
+    Ordine.colore: Icons.palette_rounded,
+    Ordine.promemoria: Icons.alarm_rounded,
+  };
+
+  static const _sottotitoli = ['Note e liste', 'Clienti e cartelle', 'Promemoria', 'Cerca ovunque'];
+
+  Future<List<(String, String)>> _dati() async => [
+        ('Note e liste', '${archivio.note.length + archivio.archiviate.length}'),
+        ('Cartelle', '${archivio.cartelle.length}'),
+        ('Documenti', '${archivio.documenti.length}'),
+      ];
+
+  void _piu() {
+    switch (_scheda) {
+      case 2:
+        final o = DateTime.now();
+        var q = DateTime(_giorno.year, _giorno.month, _giorno.day, 9);
+        if (!q.isAfter(o)) q = isSameDay(_giorno, o) ? o.add(const Duration(hours: 1)) : q;
+        // giorno passato: nota senza promemoria
+        promemoria?.permesso();
+        nuovaNota(context, lista: false, promemoria: q.isAfter(o) ? q.millisecondsSinceEpoch : 0);
+      default:
+        aggiungi(context, null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+        // «indietro» dalle altre schede torna alle note, poi esce
+        canPop: _scheda == 0,
+        onPopInvokedWithResult: (uscita, _) {
+          if (!uscita) setState(() => _scheda = 0);
+        },
+        child: ListenableBuilder(
+          listenable: archivio,
+          builder: (context, _) => Scaffold(
+            floatingActionButton: _scheda == 3 ? null : pulsanteAggiungi(_piu),
+            bottomNavigationBar: NavigationBarTheme(
+              data: NavigationBarThemeData(
+                backgroundColor: bianco,
+                indicatorColor: accentoChiaro,
+                height: 64,
+                labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: s.contains(WidgetState.selected) ? accentoScuro : grigio500)),
+                iconTheme: WidgetStateProperty.resolveWith(
+                    (s) => IconThemeData(color: s.contains(WidgetState.selected) ? accentoScuro : grigio500)),
+              ),
+              child: NavigationBar(
+                selectedIndex: _scheda,
+                onDestinationSelected: (i) => setState(() => _scheda = i),
+                destinations: const [
+                  NavigationDestination(icon: Icon(Icons.sticky_note_2_rounded), label: 'Note'),
+                  NavigationDestination(icon: Icon(Icons.folder_shared_rounded), label: 'Cartelle'),
+                  NavigationDestination(icon: Icon(Icons.calendar_month_rounded), label: 'Calendario'),
+                  NavigationDestination(icon: Icon(Icons.search_rounded), label: 'Cerca'),
+                ],
+              ),
+            ),
+            body: Column(children: [
+              Testata(
+                sottotitolo: _sottotitoli[_scheda],
+                azioni: [
+                  if (_scheda == 0) ...[
+                    AzioneTk(impostazioni.griglia ? Icons.view_agenda_rounded : Icons.grid_view_rounded,
+                        impostazioni.griglia ? 'Vedi in righe' : 'Vedi in griglia', () async {
+                      await impostazioni.impostaGriglia(!impostazioni.griglia);
+                      if (mounted) setState(() {});
+                    }),
+                  ],
+                  AzioneTk(Icons.settings_rounded, 'Impostazioni', () => vai(context, const SchermataImpostazioni())),
+                  AzioneTk(Icons.info, 'Informazioni', () => apriInformazioni(context, righe: _dati)),
+                ],
+                sotto: _scheda == 3
+                    ? TextField(
+                        controller: _campoCerca,
+                        autofocus: true,
+                        onChanged: (t) => setState(() => _cerca = t.trim().toLowerCase()),
+                        decoration: const InputDecoration(
+                            hintText: 'Cerca note, clienti, documenti…',
+                            prefixIcon: Icon(Icons.search_rounded),
+                            isDense: true),
+                      )
+                    : null,
+              ),
+              Expanded(
+                child: ListView(
+                  key: PageStorageKey(_scheda),
+                  padding: EdgeInsets.fromLTRB(14, 14, 14, _scheda == 3 ? 24 : 96),
+                  children: switch (_scheda) { 0 => _note(), 1 => _cartelle(), 2 => _calendario(), _ => _ricerca() },
+                ),
+              ),
+            ]),
+          ),
+        ),
+      );
+
+  List<Widget> _note() {
+    final tutte = archivio.note;
+    final colori = tutte.map((n) => n.colore).toSet();
+    if (_colore != null && !colori.contains(_colore)) _colore = null;
+    final viste = tutte.where((n) => _colore == null || n.colore == _colore).toList();
+    return [
+      if (colori.length > 1)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: SizedBox(
+            height: 36,
+            child: ListView(scrollDirection: Axis.horizontal, children: [
+              _Filtro('Tutte', null, _colore == null, () => setState(() => _colore = null)),
+              for (var i = 0; i < coloriNota.length; i++)
+                if (colori.contains(i))
+                  _Filtro(coloriNota[i].nome, coloriNota[i].striscia, _colore == i, () => setState(() => _colore = i)),
+            ]),
+          ),
+        ),
+      if (tutte.length > 1)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Material(
+            color: bianco,
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: _ordina,
+              child: SizedBox(
+                height: 40,
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(_icone[impostazioni.ordine], size: 17, color: grigio500),
+                  const SizedBox(width: 6),
+                  Text(impostazioni.ordine.etichetta,
+                      style: const TextStyle(color: navy3, fontSize: 13, fontWeight: FontWeight.w700)),
+                  const Icon(Icons.arrow_drop_down_rounded, color: grigio500),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      if (viste.isEmpty)
+        const StatoVuoto(Icons.sticky_note_2_rounded, 'Nessuna nota', 'Tocca + per scrivere la prima')
+      else
+        ...elencoNote(viste),
+    ];
+  }
+
+  List<Widget> _cartelle() {
+    final c = archivio.cartelleIn(null);
+    final clienti = c.where((x) => x.cliente).toList(), altre = c.where((x) => !x.cliente).toList();
+    return [
+      if (c.isEmpty)
+        const StatoVuoto(Icons.folder_shared_rounded, 'Nessuna cartella',
+            'Tocca + per creare un cliente: nella sua cartella metti sottocartelle, note, PDF ed Excel'),
+      if (clienti.isNotEmpty) ...[
+        const Padding(padding: EdgeInsets.fromLTRB(4, 2, 4, 8), child: TitoloSezione('Clienti')),
+        for (final x in clienti) RigaCartella(x),
+        const SizedBox(height: 8),
+      ],
+      if (altre.isNotEmpty) ...[
+        const Padding(padding: EdgeInsets.fromLTRB(4, 2, 4, 8), child: TitoloSezione('Altre cartelle')),
+        for (final x in altre) RigaCartella(x),
+      ],
+    ];
+  }
+
+  List<Widget> _calendario() {
+    final note = archivio.note.where((n) => n.promemoria > 0).toList();
+    final oggi = note.where((n) => cadeIl(n, _giorno)).toList()
+      ..sort((a, b) => ora(DateTime.fromMillisecondsSinceEpoch(a.promemoria))
+          .compareTo(ora(DateTime.fromMillisecondsSinceEpoch(b.promemoria))));
+    return [
+      CardTk(
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
+        child: TableCalendar<Nota>(
+          locale: 'it_IT',
+          firstDay: DateTime(2020),
+          lastDay: DateTime(DateTime.now().year + 21),
+          focusedDay: _mese,
+          startingDayOfWeek: StartingDayOfWeek.monday,
+          availableGestures: AvailableGestures.horizontalSwipe,
+          availableCalendarFormats: const {CalendarFormat.month: 'Mese'},
+          rowHeight: 46,
+          daysOfWeekHeight: 24,
+          selectedDayPredicate: (d) => isSameDay(d, _giorno),
+          onDaySelected: (d, f) => setState(() {
+            _giorno = d;
+            _mese = f;
+          }),
+          onPageChanged: (f) => _mese = f,
+          eventLoader: (d) => note.where((n) => cadeIl(n, d)).toList(),
+          headerStyle: const HeaderStyle(
+              titleCentered: true,
+              formatButtonVisible: false,
+              titleTextStyle: TextStyle(color: navy, fontSize: 16, fontWeight: FontWeight.w800)),
+          calendarStyle: const CalendarStyle(
+            outsideDaysVisible: false,
+            markersMaxCount: 3,
+            markerDecoration: BoxDecoration(color: accentoScuro, shape: BoxShape.circle),
+            selectedDecoration: BoxDecoration(color: accento, shape: BoxShape.circle),
+            todayDecoration: BoxDecoration(color: accentoChiaro, shape: BoxShape.circle),
+            todayTextStyle: TextStyle(color: accentoScuro, fontWeight: FontWeight.w800),
+          ),
+        ),
+      ),
+      const SizedBox(height: 16),
+      if (oggi.isEmpty)
+        const StatoVuoto(Icons.event_available_rounded, 'Nessun promemoria', 'Tocca + per aggiungerne uno a questo giorno')
+      else
+        for (final n in oggi)
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(
+              width: 52,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 19),
+                child: Text(ora(DateTime.fromMillisecondsSinceEpoch(n.promemoria)),
+                    style: const TextStyle(color: accentoScuro, fontWeight: FontWeight.w800)),
+              ),
+            ),
+            Expanded(child: RigaNota(n)),
+          ]),
+    ];
+  }
+
+  List<Widget> _ricerca() {
+    if (_cerca.isEmpty) {
+      return const [StatoVuoto(Icons.search_rounded, 'Cosa cerchi?', 'Una parola, un cliente, il nome di un file')];
+    }
+    bool c(String t) => t.toLowerCase().contains(_cerca);
+    final cartelle = archivio.cartelle.where((x) => c(x.nome) || c(x.telefono) || c(x.email) || c(x.indirizzo)).toList();
+    final doc = archivio.documenti.where((x) => c(x.nome)).toList();
+    // il testo delle note protette non si cerca
+    final note = [...archivio.note, ...archivio.archiviate]
+        .where((x) => c(x.titolo) || (!x.protetta && c(x.comeTesto)))
+        .toList();
+    Widget t(String x) => Padding(padding: const EdgeInsets.fromLTRB(4, 2, 4, 8), child: TitoloSezione(x));
+    return [
+      if (cartelle.isEmpty && doc.isEmpty && note.isEmpty)
+        const StatoVuoto(Icons.search_off_rounded, 'Nessun risultato', 'Prova con un\'altra parola'),
+      if (cartelle.isNotEmpty) ...[t('Cartelle'), for (final x in cartelle) RigaCartella(x), const SizedBox(height: 8)],
+      if (doc.isNotEmpty) ...[
+        t('Documenti'),
+        for (final x in doc) RigaDocumento(x, mostraCartella: true),
+        const SizedBox(height: 8)
+      ],
+      if (note.isNotEmpty) ...[t('Note'), ...elencoNote(note)],
+    ];
+  }
+}
+
+class _Filtro extends StatelessWidget {
+  const _Filtro(this.testo, this.colore, this.attivo, this.onTap);
+
+  final String testo;
+  final Color? colore;
+  final bool attivo;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(right: 6),
+        child: Material(
+          color: attivo ? navy : bianco,
+          shape: StadiumBorder(side: BorderSide(color: attivo ? navy : grigio200)),
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(children: [
+                if (colore != null) ...[
+                  Container(
+                      width: 11, height: 11, decoration: BoxDecoration(color: colore, shape: BoxShape.circle)),
+                  const SizedBox(width: 6),
+                ],
+                Text(testo,
+                    style: TextStyle(
+                        color: attivo ? bianco : grigio500, fontSize: 12.5, fontWeight: FontWeight.w800)),
+              ]),
+            ),
+          ),
+        ),
+      );
+}
