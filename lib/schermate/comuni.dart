@@ -1,9 +1,14 @@
 // Righe e azioni usate in più schermate: note, cartelle, documenti.
+import 'dart:io';
+
+import 'package:cunning_document_scanner/cunning_document_scanner.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:open_filex/open_filex.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
 
 import '../app.dart';
@@ -408,6 +413,47 @@ Future<void> aggiungiDocumenti(BuildContext context, int cartella, {List<String>
   } catch (e) {
     if (context.mounted) avviso(context, fraseErrore('Non sono riuscito ad aggiungere il documento.', e));
   }
+}
+
+/// Fotografa un documento, anche di più pagine, e lo mette nella cartella come PDF.
+Future<void> scansiona(BuildContext context, int cartella) async {
+  var pagine = <String>[];
+  try {
+    pagine = await CunningDocumentScanner.getPictures(scannerSource: ScannerSource.camera) ?? [];
+    if (pagine.isEmpty || !context.mounted) return;
+    final o = DateTime.now();
+    String due(int n) => n.toString().padLeft(2, '0');
+    final nome = await chiediTesto(context, 'Nome del documento',
+        iniziale: 'Scansione ${due(o.day)}-${due(o.month)}-${o.year} ${due(o.hour)}.${due(o.minute)}');
+    if (nome == null || nome.isEmpty) return;
+    final pdf = await pdfDaImmagini([for (final f in pagine) await File(f).readAsBytes()]);
+    await archivio.aggiungiDocumento(
+        cartella, nome.toLowerCase().endsWith('.pdf') ? nome : '$nome.pdf', Stream.value(pdf));
+    if (context.mounted) avviso(context, 'Scansione salvata nella cartella');
+  } catch (e) {
+    if (context.mounted) {
+      avviso(context, fraseErrore('Non sono riuscito a scansionare. Controlla che tk-note possa usare la fotocamera.', e));
+    }
+  } finally {
+    for (final f in pagine) {
+      try {
+        File(f).deleteSync();
+      } catch (_) {}
+    }
+  }
+}
+
+/// Un PDF con una pagina per immagine, grande come un A4 in larghezza.
+Future<Uint8List> pdfDaImmagini(List<Uint8List> immagini) {
+  final doc = pw.Document();
+  for (final b in immagini) {
+    final img = pw.MemoryImage(b);
+    final l = PdfPageFormat.a4.width;
+    doc.addPage(pw.Page(
+        pageFormat: PdfPageFormat(l, l * img.height! / img.width!),
+        build: (_) => pw.Image(img, fit: pw.BoxFit.fill)));
+  }
+  return doc.save();
 }
 
 Future<void> apriDocumento(BuildContext context, Documento d) async {

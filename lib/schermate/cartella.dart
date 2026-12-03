@@ -16,6 +16,7 @@ Future<void> aggiungi(BuildContext context, int? cartella) async {
     if (cartella == null) ('cliente', Icons.person_add_rounded, 'Cliente (la sua cartella)'),
     ('cartella', Icons.create_new_folder_rounded, cartella == null ? 'Cartella' : 'Sottocartella'),
     if (cartella != null) ...[
+      ('scansione', Icons.document_scanner_rounded, 'Scansiona un documento'),
       ('pdf', Icons.picture_as_pdf_rounded, 'PDF'),
       ('excel', Icons.table_chart_rounded, 'Excel'),
       ('file', Icons.attach_file_rounded, 'Altro file (Word, foto…)'),
@@ -31,6 +32,8 @@ Future<void> aggiungi(BuildContext context, int? cartella) async {
       await vai(context, const SchermataModificaCartella(cliente: true));
     case 'cartella':
       await vai(context, SchermataModificaCartella(padre: cartella));
+    case 'scansione':
+      await scansiona(context, cartella!);
     case 'pdf':
       await aggiungiDocumenti(context, cartella!, estensioni: const ['pdf']);
     case 'excel':

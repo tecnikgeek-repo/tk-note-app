@@ -1,5 +1,6 @@
 // Prove dei dati: cartelle una dentro l'altra, documenti, cestino, copia di sicurezza, promemoria.
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -7,6 +8,7 @@ import 'package:tknote/dati/archivio.dart';
 import 'package:tknote/dati/database.dart';
 import 'package:tknote/dati/modelli.dart';
 import 'package:tknote/dati/promemoria.dart';
+import 'package:tknote/schermate/comuni.dart' show pdfDaImmagini;
 
 Future<Archivio> archivioDiProva() async {
   sqfliteFfiInit();
@@ -41,6 +43,22 @@ void main() {
     // tutto resta anche riaprendo
     await a.ricarica();
     expect(a.conteggio(cliente.id), (2, 1, 2));
+  });
+
+  test('i file scelti dal telefono arrivano come Uint8List', () async {
+    final a = await archivioDiProva();
+    final c = await a.salvaCartella(Cartella(nome: 'A'));
+    final Stream<List<int>> vero = Stream<Uint8List>.value(Uint8List.fromList([1, 2, 3]));
+    final d = await a.aggiungiDocumento(c.id, 'f.pdf', vero);
+    expect(d.dimensione, 3);
+    await a.sostituisciDocumento(d, Stream<Uint8List>.value(Uint8List.fromList([4, 5])));
+    expect(a.fileDi(d).readAsBytesSync(), [4, 5]);
+  });
+
+  test('scansione: due foto diventano un PDF', () async {
+    final png = File('assets/icona.png').readAsBytesSync();
+    final pdf = await pdfDaImmagini([png, png]);
+    expect(String.fromCharCodes(pdf.take(4)), '%PDF');
   });
 
   test('cestino: la cartella porta con sé il contenuto e torna intera', () async {

@@ -167,7 +167,7 @@ class Archivio extends ChangeNotifier {
   Future<void> sostituisciDocumento(Documento d, Stream<List<int>> dati) async {
     final t = File('${fileDi(d).path}.nuovo');
     try {
-      await dati.pipe(t.openWrite());
+      await dati.cast<List<int>>().pipe(t.openWrite());
       await t.rename(fileDi(d).path);
     } finally {
       if (t.existsSync()) t.deleteSync();
@@ -332,7 +332,7 @@ class Archivio extends ChangeNotifier {
     final dest = File(p.join(cartellaDocumenti.path, file));
     final Documento d;
     try {
-      await dati.pipe(dest.openWrite());
+      await dati.cast<List<int>>().pipe(dest.openWrite());
       d = Documento(cartella: cartella, nome: nome, file: file, dimensione: await dest.length(), creata: adesso())
         ..uid = nuovoUid()
         ..agg = adesso()

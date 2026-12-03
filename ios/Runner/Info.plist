@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Serve per scansionare i documenti e salvarli come PDF nella cartella.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Serve per aprire tk-note e le note protette con il volto.</string>
 	<key>LSApplicationQueriesSchemes</key>
