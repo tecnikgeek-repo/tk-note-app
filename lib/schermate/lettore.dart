@@ -193,7 +193,7 @@ class _FogliState extends State<_Fogli> {
       for (final r in f.righe) {
         if (k < r.length && r[k].length > m) m = r[k].length;
       }
-      return (m * 9 + 28).clamp(56.0, 240.0);
+      return (m * 9.0 + 28).clamp(56.0, 240.0);
     });
     const bordo = BorderSide(color: Color(0xFFDDE3EA));
     Widget cella(String t, double w, {bool numero = false, bool intestazione = false}) => Container(
