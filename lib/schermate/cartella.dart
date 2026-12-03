@@ -1,11 +1,12 @@
 // Dentro una cartella: sottocartelle, note, liste e documenti (PDF, Excel…). Dati del cliente.
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../app.dart';
 import '../dati/formati.dart';
+import '../dati/collegamenti.dart';
 import '../dati/modelli.dart';
 import '../tema.dart';
+import 'campo_collegamenti.dart';
 import 'comuni.dart';
 
 /// Cosa aggiungere: foglio dal basso. [cartella] null = elenco principale (niente documenti).
@@ -55,14 +56,6 @@ class SchermataCartella extends StatelessWidget {
   const SchermataCartella(this.id, {super.key});
 
   final int id;
-
-  Future<void> _apri(BuildContext context, Uri u, String cosa) async {
-    var ok = false;
-    try {
-      ok = await launchUrl(u, mode: LaunchMode.externalApplication);
-    } catch (_) {}
-    if (!ok && context.mounted) avviso(context, 'Non sono riuscito ad aprire $cosa.');
-  }
 
   Future<void> _altro(BuildContext context, Cartella c) async {
     final s = await scegli<String>(context, c.nome, [
@@ -132,18 +125,18 @@ class SchermataCartella extends StatelessWidget {
                         child: Column(children: [
                           if (c.telefono.isNotEmpty)
                             _Contatto(Icons.call_rounded, c.telefono, 'Chiama',
-                                () => _apri(context, Uri(scheme: 'tel', path: c.telefono.replaceAll(RegExp(r'[^\d+]'), '')), 'il telefono')),
+                                () => apriUri(context, Uri(scheme: 'tel', path: c.telefono.replaceAll(RegExp(r'[^\d+]'), '')), 'il telefono')),
                           if (c.email.isNotEmpty)
                             _Contatto(Icons.mail_rounded, c.email, 'Scrivi',
-                                () => _apri(context, Uri(scheme: 'mailto', path: c.email), 'la posta')),
+                                () => apriUri(context, Uri(scheme: 'mailto', path: c.email), 'la posta')),
                           if (c.indirizzo.isNotEmpty)
                             _Contatto(
                                 Icons.place_rounded,
                                 c.indirizzo,
                                 'Mappa',
-                                () => _apri(
+                                () => apriUri(
                                     context,
-                                    Uri.https('www.google.com', '/maps/search/', {'api': '1', 'query': c.indirizzo}),
+                                    uriMappa(c.indirizzo),
                                     'la mappa')),
                         ]),
                       ),

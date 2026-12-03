@@ -4,10 +4,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../app.dart';
+import '../dati/collegamenti.dart';
 import '../dati/formati.dart';
 import '../dati/modelli.dart';
 import '../dati/riquadri.dart';
 import '../tema.dart';
+import 'campo_collegamenti.dart';
 import 'comuni.dart';
 
 class SchermataNota extends StatefulWidget {
@@ -20,9 +22,9 @@ class SchermataNota extends StatefulWidget {
 }
 
 class _Voce {
-  _Voce(this.riga) : c = TextEditingController(text: riga.testo);
+  _Voce(this.riga) : c = ControlloCollegamenti(text: riga.testo);
   final RigaLista riga;
-  final TextEditingController c;
+  final ControlloCollegamenti c;
   final f = FocusNode();
 
   void chiudi() {
@@ -33,8 +35,10 @@ class _Voce {
 
 class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserver {
   Nota get n => widget.nota;
-  late final _titolo = TextEditingController(text: n.titolo);
-  late final _testo = TextEditingController(text: n.testo);
+  late final _titolo = ControlloCollegamenti(text: n.titolo);
+  late final _testo = ControlloCollegamenti(text: n.testo);
+  final _fTitolo = FocusNode(), _fTesto = FocusNode();
+  final _sottoCursore = ValueNotifier<Collegamento?>(null);
   late final List<_Voce> _voci = [for (final r in n.righe) _Voce(r)];
   late final bool _nuova = n.id == 0;
   Timer? _attesa;
@@ -62,6 +66,9 @@ class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserv
     archivio.notaAperta = null;
     _titolo.dispose();
     _testo.dispose();
+    _fTitolo.dispose();
+    _fTesto.dispose();
+    _sottoCursore.dispose();
     for (final v in _voci) {
       v.chiudi();
     }
@@ -290,8 +297,10 @@ class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserv
           child: ListView(
             padding: EdgeInsets.fromLTRB(18, 6, 18, 30 + MediaQuery.of(context).padding.bottom),
             children: [
-              TextField(
+              CampoCollegamenti(controllo: _titolo, fuoco: _fTitolo, trovato: _sottoCursore, campo: (onTap) => TextField(
                 controller: _titolo,
+          focusNode: _fTitolo,
+          onTap: onTap,
                 autofocus: _nuova && n.lista,
                 maxLines: null,
                 textCapitalization: TextCapitalization.sentences,
@@ -303,7 +312,7 @@ class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserv
                     fontWeight: FontWeight.w800,
                     decoration: n.fatta ? TextDecoration.lineThrough : null),
                 decoration: _senzaBordi('Titolo'),
-              ),
+              ),),
               Wrap(spacing: 14, runSpacing: 4, children: [
                 if (n.modificata > 0) _Dato(Icons.schedule_rounded, dataBreve(n.modificata)),
                 if (n.promemoria > 0)
@@ -317,14 +326,17 @@ class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserv
             ],
           ),
         ),
+        BarraCollegamento(_sottoCursore),
       ]),
     );
   }
 
   Widget _foglio(ColoreNota c) => CustomPaint(
         painter: _Righe(c.striscia.withValues(alpha: .22), 28, 10),
-        child: TextField(
+        child: CampoCollegamenti(controllo: _testo, fuoco: _fTesto, trovato: _sottoCursore, campo: (onTap) => TextField(
           controller: _testo,
+          focusNode: _fTesto,
+          onTap: onTap,
           autofocus: _nuova,
           maxLines: null,
           minLines: 16,
@@ -334,7 +346,7 @@ class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserv
           strutStyle: const StrutStyle(fontSize: 17, height: 28 / 17, forceStrutHeight: true),
           style: const TextStyle(color: navy2, fontSize: 17, height: 28 / 17),
           decoration: _senzaBordi('Scrivi qui…'),
-        ),
+        ),),
       );
 
   List<Widget> _lista(ColoreNota c) => [
@@ -365,9 +377,10 @@ class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserv
                     },
                   ),
                   Expanded(
-                    child: TextField(
+                    child: CampoCollegamenti(controllo: v.c, fuoco: v.f, trovato: _sottoCursore, campo: (onTap) => TextField(
                       controller: v.c,
-                      focusNode: v.f,
+          focusNode: v.f,
+          onTap: onTap,
                       textCapitalization: TextCapitalization.sentences,
                       textInputAction: TextInputAction.next,
                       onChanged: (_) => _cambiata(),
@@ -378,7 +391,7 @@ class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserv
                           fontSize: 16.5,
                           decoration: v.riga.fatta ? TextDecoration.lineThrough : null),
                       decoration: _senzaBordi('Voce della lista'),
-                    ),
+                    ),),
                   ),
                   IconButton(
                       tooltip: 'Togli',
