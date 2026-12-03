@@ -19,6 +19,7 @@ import '../dati/modelli.dart';
 import '../dati/riquadri.dart';
 import '../tema.dart';
 import 'cartella.dart';
+import 'lettore.dart';
 import 'nota.dart';
 import 'sicurezza.dart';
 
@@ -456,7 +457,18 @@ Future<Uint8List> pdfDaImmagini(List<Uint8List> immagini) {
   return doc.save();
 }
 
-Future<void> apriDocumento(BuildContext context, Documento d) async {
+/// Si apre dentro l'app.
+Future<void> apriDocumento(BuildContext context, Documento d) => vai(context, SchermataDocumento(d));
+
+Future<void> condividiDocumento(BuildContext context, Documento d) async {
+  try {
+    await SharePlus.instance.share(ShareParams(files: [XFile(archivio.fileDi(d).path)], fileNameOverrides: [d.nome]));
+  } catch (e) {
+    if (context.mounted) avviso(context, fraseErrore('Non sono riuscito a condividere il documento.', e));
+  }
+}
+
+Future<void> apriConAltraApp(BuildContext context, Documento d) async {
   try {
     final bool aperto;
     if (defaultTargetPlatform == TargetPlatform.android) {
@@ -475,7 +487,8 @@ Future<void> apriDocumento(BuildContext context, Documento d) async {
 
 Future<void> azioniDocumento(BuildContext context, Documento d) async {
   final s = await scegli<String>(context, d.nome, [
-    ('apri', Icons.open_in_new_rounded, 'Apri'),
+    ('apri', Icons.visibility_rounded, 'Apri'),
+    ('altra', Icons.open_in_new_rounded, 'Apri con un\'altra app'),
     ('condividi', Icons.share_rounded, 'Condividi'),
     ('sostituisci', Icons.published_with_changes_rounded, 'Sostituisci con un altro file'),
     ('rinomina', Icons.edit_rounded, 'Rinomina'),
@@ -486,13 +499,10 @@ Future<void> azioniDocumento(BuildContext context, Documento d) async {
   switch (s) {
     case 'apri':
       await apriDocumento(context, d);
+    case 'altra':
+      await apriConAltraApp(context, d);
     case 'condividi':
-      try {
-        await SharePlus.instance
-            .share(ShareParams(files: [XFile(archivio.fileDi(d).path)], fileNameOverrides: [d.nome]));
-      } catch (e) {
-        if (context.mounted) avviso(context, fraseErrore('Non sono riuscito a condividere il documento.', e));
-      }
+      await condividiDocumento(context, d);
     case 'sostituisci':
       try {
         final f = await FilePicker.pickFile();

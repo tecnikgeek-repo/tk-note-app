@@ -9,6 +9,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:pdfrx/pdfrx.dart';
 
 import 'app.dart';
 import 'dati/archivio.dart';
@@ -111,6 +112,7 @@ Future<void> _avviaLicenza() async {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  pdfrxFlutterInitialize();
   configTk = configNote;
   registraLicenzaAgpl();
   await _avviaLicenza();
