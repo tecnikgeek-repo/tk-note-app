@@ -37,7 +37,10 @@
             </intent-filter>
         </activity>
         <provider android:name=".TkDocumenti" android:authorities="${applicationId}.documenti"
-            android:exported="false" android:grantUriPermissions="true" />
+            android:exported="false" android:grantUriPermissions="true">
+            <!-- serve qui: getUriForFile legge le cartelle solo dal manifest -->
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/documenti" />
+        </provider>
         <receiver android:name=".TkRiquadro" android:exported="true" android:label="Nota">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

@@ -10,7 +10,7 @@ import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import java.io.File
 
-class TkDocumenti : FileProvider(R.xml.documenti) {
+class TkDocumenti : FileProvider() {
     companion object {
         /** Falso se sul telefono non c'è un'app adatta. */
         fun apri(a: Activity, percorso: String, nome: String): Boolean {
