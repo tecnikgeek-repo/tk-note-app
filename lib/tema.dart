@@ -20,6 +20,8 @@ const configNote = ConfigTk(
   accento: accento,
   accentoScuro: accentoScuro,
   simbolo: simboloNote,
+  logoOriginale: logoIcona,
+  avvioColorato: true,
   manifestUrl: 'https://dl.dropboxusercontent.com/scl/fi/qra151uqn4rnxqf8uodaz/note-version.json?rlkey=x0gsiz1jsgpshv6eletsr8kvm',
 );
 
