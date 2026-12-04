@@ -138,9 +138,12 @@ void main() {
     await _scatta(t, SchermataNota(conto), '12-conto');
     await _scatta(t, SchermataModificaFoglio(foglio, spese), '13-foglio-modifica');
     await _scatta(t, SchermataDocumento(foglio), '14-foglio-cerca', prima: () async {
-      // il foglio si legge in un altro isolato: si aspetta davvero
-      await t.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
-      await t.pump();
+      // il foglio si legge in un altro isolato: si aspetta davvero, finché compare
+      for (var i = 0; i < 50 && find.text('Benzina furgone').evaluate().isEmpty; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+        await t.pump();
+      }
+      expect(find.text('Benzina furgone'), findsWidgets);
       await t.tap(find.byTooltip('Cerca nel documento'));
       await t.pump();
       await t.enterText(find.byType(TextField), 'benzina');

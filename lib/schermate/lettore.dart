@@ -91,7 +91,12 @@ class _SchermataDocumentoState extends State<SchermataDocumento> with WidgetsBin
     final b = await f.readAsBytes();
     final r = (b, _daLeggere ? await compute(leggiDocumento, (d.estensione, b)) : null);
     _letto = r;
-    if (_parola.isNotEmpty) WidgetsBinding.instance.addPostFrameCallback((_) => _cercaNelTesto(_parola));
+    // una ricerca scritta mentre il documento si leggeva: si rifà sul contenuto vero
+    if (_parola.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _cercaNelTesto(_parola);
+      });
+    }
     return r;
   }
 
@@ -122,6 +127,7 @@ class _SchermataDocumentoState extends State<SchermataDocumento> with WidgetsBin
   }
 
   void _cercaNelTesto(String t) {
+    if (!mounted) return;
     final q = t.trim();
     _parola = q;
     if (d.tipo == TipoDoc.pdf) {
