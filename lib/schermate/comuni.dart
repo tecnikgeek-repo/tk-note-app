@@ -20,6 +20,7 @@ import '../dati/modelli.dart';
 import '../dati/riquadri.dart';
 import '../tema.dart';
 import 'cartella.dart';
+import 'conto.dart';
 import 'lettore.dart';
 import 'nota.dart';
 import 'sicurezza.dart';
@@ -63,8 +64,9 @@ Future<void> nuovaNota(BuildContext context,
       righe: lista ? [RigaLista('')] : null,
     )));
 
-Future<void> condividiNota(Nota n) =>
-    SharePlus.instance.share(ShareParams(text: [n.titolo, n.comeTesto].where((t) => t.trim().isNotEmpty).join('\n\n')));
+Future<void> condividiNota(Nota n) => n.conto
+    ? condividiConto(Conto.daTesto(n.testo), n.titolo)
+    : SharePlus.instance.share(ShareParams(text: [n.titolo, n.comeTesto].where((t) => t.trim().isNotEmpty).join('\n\n')));
 
 /// Protegge una nota col PIN o le toglie la protezione. Vero se è cambiata.
 Future<bool> cambiaProtezione(BuildContext context, Nota n) async {

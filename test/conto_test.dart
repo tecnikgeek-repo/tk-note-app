@@ -38,6 +38,26 @@ void main() {
     expect(r.testo, endsWith('Pagato in più: 100,00 €'));
   });
 
+  test('il riepilogo per il cliente', () {
+    final c = Conto(fattura: '771 DEL 12/10/2026', importo: 51496, pagamenti: [Pagamento(DateTime(2026, 11, 4), 26000)]);
+    expect(
+        c.riepilogo('Rettifiche Punzo '),
+        '*Riepilogo pagamenti*\n'
+        'Rettifiche Punzo\n'
+        'Fattura n. 771 DEL 12/10/2026\n'
+        'Importo: 514,96 €\n'
+        '\n'
+        'Pagamenti ricevuti:\n'
+        '04/11/2026 — 260,00 €\n'
+        '\n'
+        'Totale ricevuto: 260,00 €\n'
+        '*Resta da saldare: 254,96 €*');
+    c.pagamenti.add(Pagamento(DateTime(2026, 12, 4), 25496));
+    expect(c.riepilogo(''), endsWith('*Fattura saldata, grazie!*'));
+    expect(c.riepilogo(''), isNot(contains('\n\n\n')));
+    expect(Conto().riepilogo(''), contains('Pagamenti ricevuti:\nnessuno'));
+  });
+
   test('nel database un conto è lista = 2 e torna conto', () {
     final n = Nota(conto: true, testo: Conto(importo: 1000).testo);
     final m = n.mappa;

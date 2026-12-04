@@ -55,7 +55,33 @@ class Conto {
     return b.toString();
   }
 
-  static final _fattura = RegExp(r'^\s*fattura\s*(?:n\.|n°|nr\.?|numero)?\s*(.*)$', caseSensitive: false);
+  /// Il messaggio da mandare al cliente (WhatsApp, SMS, email…): visto dalla sua parte,
+  /// quindi «resta da saldare», non «resta da avere». *…* = grassetto su WhatsApp.
+  String riepilogo(String cliente) {
+    ordina();
+    final b = StringBuffer()..writeln('*Riepilogo pagamenti*');
+    if (cliente.trim().isNotEmpty) b.writeln(cliente.trim());
+    if (fattura.trim().isNotEmpty) b.writeln('Fattura n. ${fattura.trim()}');
+    b
+      ..writeln('Importo: ${euro(importo)}')
+      ..writeln()
+      ..writeln('Pagamenti ricevuti:');
+    if (pagamenti.isEmpty) b.writeln('nessuno');
+    for (final p in pagamenti) {
+      b.writeln('${giornoScritto(p.giorno)} — ${euro(p.centesimi)}');
+    }
+    b
+      ..writeln()
+      ..writeln('Totale ricevuto: ${euro(pagato)}')
+      ..write(resta < 0
+          ? '*Pagato in più: ${euro(-resta)}*'
+          : saldato
+              ? '*Fattura saldata, grazie!*'
+              : '*Resta da saldare: ${euro(resta)}*');
+    return b.toString();
+  }
+
+  static final _fattura =RegExp(r'^\s*fattura\s*(?:n\.|n°|nr\.?|numero)?\s*(.*)$', caseSensitive: false);
   static final _importo = RegExp(r'^\s*importo\s*:?\s*(.+)$', caseSensitive: false);
   static final _pagamento = RegExp(r'^\s*(\d{1,2})/(\d{1,2})/(\d{4})\s*[—–-]?\s*(.+)$');
 

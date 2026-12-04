@@ -329,7 +329,7 @@ class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserv
               ]),
               const SizedBox(height: 4),
               if (n.conto)
-                PannelloConto(_conto, colore: c.striscia, cambiato: () {
+                PannelloConto(_conto, colore: c.striscia, cliente: () => _titolo.text, cambiato: () {
                   setState(() {});
                   _cambiata();
                 })

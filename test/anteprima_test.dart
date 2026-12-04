@@ -189,7 +189,11 @@ void main() {
     await t.enterText(find.widgetWithText(TextField, 'Quanto ti ha dato'), '120,50');
     await t.tap(find.text('Salva'));
     await t.pumpAndSettle();
+    expect(find.text('Pagamento salvato'), findsOneWidget, reason: 'dopo il pagamento propone di mandare il riepilogo');
+    await t.tap(find.text('Annulla'));
+    await t.pumpAndSettle();
     expect(find.text('379,50 €'), findsOneWidget);
+    expect(find.text('Manda il riepilogo al cliente'), findsOneWidget);
     await t.runAsync(() async {
       await t.pumpWidget(const SizedBox());
       await Future<void>.delayed(const Duration(milliseconds: 400));

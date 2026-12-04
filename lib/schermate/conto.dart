@@ -1,6 +1,7 @@
 // Conto da incassare dentro una nota: numero e importo della fattura, i pagamenti con la data,
 // e quanto resta da avere, ricalcolato a ogni pagamento.
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../dati/conto.dart';
 import '../tema.dart';
@@ -9,12 +10,18 @@ import 'scegli_giorno.dart';
 /// «1.000,00» (senza il simbolo): come si riscrive un importo in un campo.
 String importoNelCampo(int centesimi) => centesimi == 0 ? '' : euro(centesimi).replaceAll(' €', '');
 
+/// Manda il riepilogo al cliente: si apre la condivisione del telefono (WhatsApp, SMS, email…).
+Future<void> condividiConto(Conto c, String cliente) => SharePlus.instance.share(ShareParams(text: c.riepilogo(cliente)));
+
 class PannelloConto extends StatefulWidget {
-  const PannelloConto(this.conto, {super.key, required this.colore, required this.cambiato});
+  const PannelloConto(this.conto, {super.key, required this.colore, required this.cambiato, required this.cliente});
 
   final Conto conto;
   final Color colore;
   final VoidCallback cambiato;
+
+  /// Il titolo della nota (nome del cliente), letto al momento di condividere.
+  final String Function() cliente;
 
   @override
   State<PannelloConto> createState() => _PannelloContoState();
@@ -59,7 +66,23 @@ class _PannelloContoState extends State<PannelloConto> {
     }
     c.ordina();
     widget.cambiato();
-    if (mounted && p == null && c.saldato) avviso(context, 'Conto saldato!');
+    if (!mounted || p != null || r.elimina) return;
+    // appena arrivati i soldi: il riepilogo al cliente, così ha anche lui il promemoria
+    final manda = await conferma(
+        context,
+        c.saldato ? 'Conto saldato!' : 'Pagamento salvato',
+        'Mandi il riepilogo al cliente? Così vede anche lui quanto ha dato e ${c.saldato ? 'che è tutto saldato' : 'quanto resta'}.',
+        si: 'Manda',
+        pericolo: false);
+    if (manda && mounted) await _manda();
+  }
+
+  Future<void> _manda() async {
+    try {
+      await condividiConto(c, widget.cliente());
+    } catch (_) {
+      if (mounted) avviso(context, 'Non sono riuscito ad aprire la condivisione. Riprova.');
+    }
   }
 
   @override
@@ -88,7 +111,6 @@ class _PannelloContoState extends State<PannelloConto> {
             decoration: InputDecoration(
                 labelText: 'Importo della fattura',
                 prefixIcon: const Icon(Icons.euro_rounded),
-                suffixText: '€',
                 errorText: _erroreImporto),
           ),
         ]),
@@ -153,6 +175,12 @@ class _PannelloContoState extends State<PannelloConto> {
         ),
       const SizedBox(height: 12),
       BottoneTk(testo: 'Aggiungi un pagamento', icona: Icons.add_rounded, onTap: () => _pagamento()),
+      const SizedBox(height: 10),
+      BottoneTk(
+          testo: 'Manda il riepilogo al cliente',
+          icona: Icons.share_rounded,
+          chiaro: true,
+          onTap: c.importo == 0 && c.pagamenti.isEmpty ? null : _manda),
     ]);
   }
 }
@@ -233,7 +261,7 @@ class _FinestraPagamentoState extends State<_FinestraPagamento> {
             onChanged: (_) => _errore == null ? null : setState(() => _errore = null),
             onSubmitted: (_) => _ok(),
             decoration: InputDecoration(
-                labelText: 'Quanto ti ha dato', prefixIcon: const Icon(Icons.euro_rounded), suffixText: '€', errorText: _errore),
+                labelText: 'Quanto ti ha dato', prefixIcon: const Icon(Icons.euro_rounded), errorText: _errore),
           ),
           const SizedBox(height: 12),
           InkWell(
