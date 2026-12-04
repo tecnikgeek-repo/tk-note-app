@@ -62,7 +62,14 @@ class AccessoGoogle {
     final c = GoogleSignIn.instance.authorizationClient;
     if (scaduta != null) await c.clearAuthorizationToken(accessToken: scaduta);
     if (Platform.isIOS) await GoogleSignIn.instance.attemptLightweightAuthentication();
-    final a = await c.authorizationForScopes(_permesso);
+    var a = await c.authorizationForScopes(_permesso);
+    if (a == null && !Platform.isIOS) {
+      // all'apertura l'account può non essere ancora pronto: lo si richiama senza finestre e si riprova
+      try {
+        await GoogleSignIn.instance.attemptLightweightAuthentication();
+      } catch (_) {}
+      a = await c.authorizationForScopes(_permesso);
+    }
     if (a == null) throw 'Ricollega Google Drive dalle Impostazioni.';
     return a.accessToken;
   }

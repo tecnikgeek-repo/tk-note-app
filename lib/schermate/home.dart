@@ -174,6 +174,16 @@ class _SchermataHomeState extends State<SchermataHome> {
                       )
                     : null,
               ),
+              // barretta sottile mentre arrivano o partono le novità dagli altri telefoni
+              ListenableBuilder(
+                listenable: regista,
+                builder: (_, _) => SizedBox(
+                  height: 3,
+                  child: regista.inCorso
+                      ? LinearProgressIndicator(minHeight: 3, color: accentoScuro, backgroundColor: accentoChiaro)
+                      : null,
+                ),
+              ),
               Expanded(
                 child: ListView(
                   key: PageStorageKey(_scheda),

@@ -92,6 +92,11 @@ Future<void> _inizializza() async {
       debugPrint('Controllo documenti: $e');
     }
     await regista.subito();
+    // a telefono appena acceso Google a volte non dà ancora l'accesso: si riprova dopo pochi secondi
+    if (regista.attiva && regista.esito != 'Tutto OK') {
+      await Future<void>.delayed(const Duration(seconds: 5));
+      await regista.subito();
+    }
   }
 
   // mentre l'app è aperta guarda le novità degli altri telefoni ogni 30 secondi; in uscita invia subito le modifiche
