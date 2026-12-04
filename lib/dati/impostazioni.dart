@@ -41,6 +41,16 @@ class Impostazioni {
   int get ultimaSync => _p.getInt('ultima_sync') ?? 0;
   Future<void> impostaUltimaSync(int v) => _p.setInt('ultima_sync', v);
 
+  /// Account Google collegato e altri telefoni trovati su Drive all'ultima sincronizzazione (per capire se sono collegati).
+  String get driveAccount => _p.getString('drive_account') ?? '';
+  Future<void> impostaDriveAccount(String v) => _p.setString('drive_account', v);
+  int get altriTelefoni => _p.getInt('altri_telefoni') ?? -1;
+  int get ultimoAltri => _p.getInt('ultimo_altri') ?? 0;
+  Future<void> impostaAltri(int quanti, int ultimo) async {
+    await _p.setInt('altri_telefoni', quanti);
+    await _p.setInt('ultimo_altri', ultimo);
+  }
+
   /// Nome casuale di questo telefono, per il suo file su Drive.
   String get dispositivo {
     var d = _p.getString('dispositivo');

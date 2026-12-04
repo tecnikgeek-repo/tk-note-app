@@ -42,6 +42,10 @@ class Sincronizzatore {
 
   String get _mioFile => 'dati-$dispositivo.json';
 
+  /// Dopo [esegui]: quanti altri telefoni scrivono su questo spazio e quando l'ultimo l'ha fatto.
+  int altri = 0;
+  DateTime? ultimoAltri;
+
   Map<String, Object?> stato() {
     String? cart(int? id) => a.cartella(id)?.uid;
     Map<String, Object?> pulita(Map<String, Object?> m) => m
@@ -63,7 +67,10 @@ class Sincronizzatore {
     var files = await nuvola.elenco();
     final doc = {for (final f in files) if (f.nome.startsWith('doc-')) f.nome: f};
     final stati = <Map<String, dynamic>>[];
-    for (final f in files.where((f) => f.nome.startsWith('dati-') && f.nome != _mioFile)) {
+    final degliAltri = files.where((f) => f.nome.startsWith('dati-') && f.nome != _mioFile).toList();
+    altri = degliAltri.length;
+    ultimoAltri = degliAltri.isEmpty ? null : degliAltri.map((f) => f.cambiato).reduce((x, y) => x.isAfter(y) ? x : y);
+    for (final f in degliAltri) {
       final m = jsonDecode(await nuvola.leggiTesto(f)) as Map<String, dynamic>;
       // una versione futura dell'app: non la capisco, quindi non tocco niente
       if (m['app'] != 'tk-note' || m['formato'] != 1) throw 'Aggiorna tk-note: un altro dispositivo ha una versione più nuova.';
@@ -288,7 +295,7 @@ class Regista extends ChangeNotifier {
       return;
     }
     _attesa?.cancel();
-    _attesa = Timer(const Duration(seconds: 15), subito);
+    _attesa = Timer(const Duration(seconds: 3), subito);
   }
 
   Future<void> subito() async {
@@ -311,6 +318,14 @@ class Regista extends ChangeNotifier {
       notifyListeners();
     }
     if (_ancora) fraPoco();
+  }
+
+  /// C'è una modifica in attesa di partire.
+  bool get inAttesa => _attesa?.isActive ?? false;
+
+  /// L'app va in secondo piano: quello che aspettava parte subito, prima che il telefono la fermi.
+  void inUscita() {
+    if (inAttesa || _ancora) subito().ignore();
   }
 
   void cambia(Future<void> Function()? nuovo) {

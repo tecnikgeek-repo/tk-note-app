@@ -1,6 +1,7 @@
 // tk-note per Android e iPhone — TecnikGeek (pietrodefilippis.it)
 // Note colorate, liste, promemoria e cartelle dei clienti con sottocartelle e documenti.
 // Copyright (C) 2026 Pietro De Filippis (TecnikGeek) — AGPL-3.0-or-later, vedi COPYING
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui';
 
@@ -93,7 +94,24 @@ Future<void> _inizializza() async {
     await regista.subito();
   }
 
-  AppLifecycleListener(onResume: rientro);
+  // mentre l'app è aperta guarda le novità degli altri telefoni ogni 30 secondi; in uscita invia subito le modifiche
+  Timer? giro;
+  void avviaGiro() {
+    giro?.cancel();
+    giro = Timer.periodic(const Duration(seconds: 30), (_) => regista.subito());
+  }
+
+  AppLifecycleListener(
+    onResume: () {
+      rientro();
+      avviaGiro();
+    },
+    onHide: () {
+      giro?.cancel();
+      regista.inUscita();
+    },
+  );
+  avviaGiro();
   rientro().ignore();
 }
 

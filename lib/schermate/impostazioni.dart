@@ -159,9 +159,17 @@ class _SchermataImpostazioniState extends State<SchermataImpostazioni> {
                 regista.inCorso
                     ? 'Sto sincronizzando…'
                     : [
-                        if (regista.esito.isNotEmpty) regista.esito,
-                        if (impostazioni.ultimaSync > 0) 'Ultima volta: ${dataOra(impostazioni.ultimaSync)}',
-                      ].join(' · '),
+                        [
+                          if (regista.esito.isNotEmpty) regista.esito,
+                          if (impostazioni.ultimaSync > 0) 'Ultima volta: ${dataOra(impostazioni.ultimaSync)}',
+                        ].join(' · '),
+                        if (impostazioni.driveAccount.isNotEmpty) 'Account: ${impostazioni.driveAccount}',
+                        if (impostazioni.altriTelefoni == 0)
+                          'Nessun altro telefono su questo account: collegalo con la stessa email'
+                        else if (impostazioni.altriTelefoni > 0)
+                          '${impostazioni.altriTelefoni == 1 ? 'Un altro telefono collegato' : '${impostazioni.altriTelefoni} altri telefoni collegati'}'
+                              '${impostazioni.ultimoAltri > 0 ? ', ultimo invio ${dataOra(impostazioni.ultimoAltri)}' : ''}',
+                      ].where((x) => x.isNotEmpty).join('\n'),
                 () => regista.subito()),
           ),
           ListenableBuilder(

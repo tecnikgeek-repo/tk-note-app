@@ -21,6 +21,12 @@ class SchermataDocumento extends StatefulWidget {
 class _SchermataDocumentoState extends State<SchermataDocumento> with WidgetsBindingObserver {
   late Future<(Uint8List, Object?)> _contenuto = _leggi();
   String _sotto = '';
+
+  // lente: PDF e foto si ingrandiscono davvero, fogli e testi con caratteri più grandi
+  final _pdf = PdfViewerController();
+  final _foto = TransformationController();
+  Size _area = Size.zero;
+  double _scala = 1;
   DateTime? _modificato;
 
   Documento get d => widget.doc;
@@ -60,6 +66,7 @@ class _SchermataDocumentoState extends State<SchermataDocumento> with WidgetsBin
           b,
           sourceName: '${d.uid}-${d.file}-${_modificato?.microsecondsSinceEpoch}',
           passwordProvider: () => chiediTesto(context, 'Password del PDF'),
+          controller: _pdf,
           params: PdfViewerParams(
             backgroundColor: const Color(0xFFE2E8F0),
             onViewerReady: (doc, _) => _pagina(1, doc.pages.length),
@@ -74,12 +81,13 @@ class _SchermataDocumentoState extends State<SchermataDocumento> with WidgetsBin
         return ColoredBox(
           color: navy,
           child: InteractiveViewer(
+            transformationController: _foto,
             maxScale: 8,
             child: Center(child: Image.memory(b, errorBuilder: (_, _, _) => _NonSiVede(d, 'Questa immagine non si riesce a leggere'))),
           ),
         );
       case TipoDoc.excel when letto is List<Foglio>:
-        return _Fogli(letto);
+        return _Fogli(letto, scala: _scala);
       case TipoDoc.word when letto is String:
         return SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(14, 14, 14, 24 + MediaQuery.of(context).padding.bottom),
@@ -87,12 +95,38 @@ class _SchermataDocumentoState extends State<SchermataDocumento> with WidgetsBin
             child: SizedBox(
               width: double.infinity,
               child: SelectableText(letto.isEmpty ? 'Il documento è vuoto' : letto,
-                  style: const TextStyle(color: navy, fontSize: 15.5, height: 1.5)),
+                  style: TextStyle(color: navy, fontSize: 15.5 * _scala, height: 1.5)),
             ),
           ),
         );
       default:
         return _NonSiVede(d, 'Questo tipo di file non si vede qui');
+    }
+  }
+
+  bool get _conLente => switch (d.tipo) {
+        TipoDoc.pdf || TipoDoc.immagine => true,
+        TipoDoc.excel => d.estensione != 'xls',
+        TipoDoc.word => d.estensione != 'doc',
+        _ => false,
+      };
+
+  Future<void> _lente(bool piu) async {
+    switch (d.tipo) {
+      case TipoDoc.pdf:
+        if (!_pdf.isReady) return;
+        await (piu ? _pdf.zoomUp() : _pdf.zoomDown());
+      case TipoDoc.immagine:
+        final ora = _foto.value.getMaxScaleOnAxis();
+        final nuova = (piu ? ora * 1.5 : ora / 1.5).clamp(1.0, 8.0);
+        final c = _area.center(Offset.zero);
+        // ingrandisce intorno al centro di quello che si vede adesso
+        final centro = _foto.toScene(c);
+        _foto.value = Matrix4.identity()
+          ..translateByDouble(c.dx - centro.dx * nuova, c.dy - centro.dy * nuova, 0, 1)
+          ..scaleByDouble(nuova, nuova, 1, 1);
+      default:
+        setState(() => _scala = (piu ? _scala * 1.25 : _scala / 1.25).clamp(0.64, 3.0));
     }
   }
 
@@ -124,10 +158,48 @@ class _SchermataDocumentoState extends State<SchermataDocumento> with WidgetsBin
                   ? _NonSiVede(d, 'Questo documento non si riesce a leggere')
                   : !s.hasData
                       ? const _Attesa()
-                      : _corpo(s.data!.$1, s.data!.$2),
+                      : LayoutBuilder(builder: (context, misure) {
+                          _area = misure.biggest;
+                          return Stack(children: [
+                            Positioned.fill(child: _corpo(s.data!.$1, s.data!.$2)),
+                            if (_conLente)
+                              Positioned(
+                                right: 14,
+                                bottom: 18 + MediaQuery.of(context).padding.bottom + (d.tipo == TipoDoc.excel ? 52 : 0),
+                                child: Column(children: [
+                                  _BottoneLente(Icons.zoom_in_rounded, 'Ingrandisci', () => _lente(true)),
+                                  const SizedBox(height: 10),
+                                  _BottoneLente(Icons.zoom_out_rounded, 'Rimpicciolisci', () => _lente(false)),
+                                ]),
+                              ),
+                          ]);
+                        }),
             ),
           ),
         ]),
+      );
+}
+
+class _BottoneLente extends StatelessWidget {
+  const _BottoneLente(this.icona, this.testo, this.onTap);
+  final IconData icona;
+  final String testo;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: testo,
+        child: Material(
+          color: navy,
+          shape: const CircleBorder(),
+          elevation: 4,
+          shadowColor: const Color(0x55000000),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox(width: 52, height: 52, child: Icon(icona, color: bianco, size: 28)),
+          ),
+        ),
       );
 }
 
@@ -163,8 +235,9 @@ class _NonSiVede extends StatelessWidget {
 
 /// Un foglio alla volta, si scorre in tutte le direzioni; sotto i nomi degli altri fogli.
 class _Fogli extends StatefulWidget {
-  const _Fogli(this.fogli);
+  const _Fogli(this.fogli, {this.scala = 1});
   final List<Foglio> fogli;
+  final double scala;
 
   @override
   State<_Fogli> createState() => _FogliState();
@@ -193,7 +266,7 @@ class _FogliState extends State<_Fogli> {
       for (final r in f.righe) {
         if (k < r.length && r[k].length > m) m = r[k].length;
       }
-      return (m * 9.0 + 28).clamp(56.0, 240.0);
+      return (m * 9.0 + 28).clamp(56.0, 240.0) * widget.scala;
     });
     const bordo = BorderSide(color: Color(0xFFDDE3EA));
     Widget cella(String t, double w, {bool numero = false, bool intestazione = false}) => Container(
@@ -204,7 +277,7 @@ class _FogliState extends State<_Fogli> {
           alignment: numero ? Alignment.centerRight : Alignment.centerLeft,
           child: Text(t,
               style: TextStyle(
-                  color: intestazione ? grigio500 : navy, fontSize: 13.5, fontWeight: intestazione ? FontWeight.w700 : FontWeight.w500)),
+                  color: intestazione ? grigio500 : navy, fontSize: 13.5 * widget.scala, fontWeight: intestazione ? FontWeight.w700 : FontWeight.w500)),
         );
     final eNumero = RegExp(r'^-?[\d.]+(,\d+)?( ?[€$£%])?$');
     return Column(children: [
@@ -216,13 +289,13 @@ class _FogliState extends State<_Fogli> {
             controller: _orizzontale,
             scrollDirection: Axis.horizontal,
             child: SizedBox(
-              width: 44 + largo.fold(0.0, (a, b) => a + b),
+              width: 44 * widget.scala + largo.fold(0.0, (a, b) => a + b),
               child: ListView.builder(
                 padding: EdgeInsets.zero,
                 itemCount: f.righe.length,
                 itemBuilder: (_, i) => IntrinsicHeight(
                   child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    cella('${i + 1}', 44, intestazione: true),
+                    cella('${i + 1}', 44 * widget.scala, intestazione: true),
                     for (var k = 0; k < colonne; k++)
                       if (k < f.righe[i].length)
                         cella(f.righe[i][k], largo[k], numero: eNumero.hasMatch(f.righe[i][k]))

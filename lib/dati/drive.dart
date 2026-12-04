@@ -16,8 +16,16 @@ const _iphone = '745771690031-1h1ni2qq17qb5spvsumk9h5877pjarrd.apps.googleuserco
 
 /// Quello che il regista esegue quando Drive è collegato.
 Future<void> sincronizzaDrive() async {
-  await sincronizzatoreDrive(await getTemporaryDirectory()).esegui();
+  final s = sincronizzatoreDrive(await getTemporaryDirectory());
+  await s.esegui();
   await impostazioni.impostaUltimaSync(adesso());
+  await impostazioni.impostaAltri(s.altri, s.ultimoAltri?.millisecondsSinceEpoch ?? 0);
+  if (impostazioni.driveAccount.isEmpty) {
+    try {
+      final a = await (s.nuvola as Drive).account();
+      if (a.isNotEmpty) await impostazioni.impostaDriveAccount(a);
+    } catch (_) {}
+  }
 }
 
 Sincronizzatore sincronizzatoreDrive(Directory temp) => Sincronizzatore(archivio, Drive(), impostazioni.dispositivo, temp,
@@ -35,6 +43,7 @@ class AccessoGoogle {
     try {
       final utente = await GoogleSignIn.instance.authenticate(scopeHint: _permesso);
       await utente.authorizationClient.authorizeScopes(_permesso);
+      await impostazioni.impostaDriveAccount(utente.email);
       return true;
     } on GoogleSignInException catch (e) {
       if (e.code == GoogleSignInExceptionCode.canceled) return false;
@@ -80,6 +89,12 @@ class Drive implements Nuvola {
       if (testo.contains('storageQuotaExceeded')) throw 'Lo spazio su Google Drive è finito.';
       throw HttpException('Drive ${s.statusCode}');
     }
+  }
+
+  /// L'email dell'account Google a cui appartiene lo spazio.
+  Future<String> account() async {
+    final j = jsonDecode(await (await _manda(() => http.Request('GET', Uri.parse('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)')))).stream.bytesToString()) as Map;
+    return '${(j['user'] as Map?)?['emailAddress'] ?? ''}';
   }
 
   @override
