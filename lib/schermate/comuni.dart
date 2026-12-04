@@ -13,6 +13,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../app.dart';
 import '../dati/archivio.dart';
+import '../dati/conto.dart';
 import '../dati/formati.dart';
 import '../dati/impostazioni.dart';
 import '../dati/modelli.dart';
@@ -22,6 +23,7 @@ import 'cartella.dart';
 import 'lettore.dart';
 import 'nota.dart';
 import 'sicurezza.dart';
+import 'stampa.dart';
 
 Future<T?> vai<T>(BuildContext context, Widget schermata) =>
     Navigator.of(context).push<T>(MaterialPageRoute(builder: (_) => schermata));
@@ -48,10 +50,13 @@ Future<void> apriNota(BuildContext context, Nota n) async {
   if (context.mounted) await vai(context, SchermataNota(n));
 }
 
-Future<void> nuovaNota(BuildContext context, {required bool lista, int? cartella, int promemoria = 0}) => vai(
+Future<void> nuovaNota(BuildContext context,
+        {required bool lista, bool conto = false, int? cartella, int promemoria = 0}) =>
+    vai(
     context,
     SchermataNota(Nota(
       lista: lista,
+      conto: conto,
       cartella: cartella,
       colore: impostazioni.coloreNuove,
       promemoria: promemoria,
@@ -163,7 +168,10 @@ class RigaNota extends StatelessWidget {
             decoration: BoxDecoration(border: Border(left: BorderSide(color: c.striscia, width: 5))),
             padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
             child: Row(children: [
-              if (n.lista) ...[Icon(Icons.checklist_rounded, size: 20, color: c.striscia), const SizedBox(width: 10)],
+              if (n.lista || n.conto) ...[
+                Icon(n.conto ? Icons.receipt_long_rounded : Icons.checklist_rounded, size: 20, color: c.striscia),
+                const SizedBox(width: 10),
+              ],
               Expanded(
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -178,6 +186,7 @@ class RigaNota extends StatelessWidget {
                               fontSize: 15.5,
                               fontWeight: FontWeight.w700,
                               decoration: n.fatta ? TextDecoration.lineThrough : null)),
+                      if (n.conto && !n.protetta) RestoConto(n),
                       if (dove.isNotEmpty)
                         Text(dove,
                             maxLines: 1,
@@ -197,6 +206,22 @@ class RigaNota extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// «Resta da avere 500,00 €» oppure «Saldato», sotto il titolo di un conto.
+class RestoConto extends StatelessWidget {
+  const RestoConto(this.n, {super.key});
+  final Nota n;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Conto.daTesto(n.testo);
+    if (c.importo == 0) return const SizedBox.shrink();
+    return Text(c.saldato ? 'Saldato' : 'Resta da avere ${euro(c.resta)}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: c.saldato ? verde : accentoScuro, fontSize: 13, fontWeight: FontWeight.w800));
   }
 }
 
@@ -490,6 +515,8 @@ Future<void> azioniDocumento(BuildContext context, Documento d) async {
     ('apri', Icons.visibility_rounded, 'Apri'),
     ('altra', Icons.open_in_new_rounded, 'Apri con un\'altra app'),
     ('condividi', Icons.share_rounded, 'Condividi'),
+    ('stampa', Icons.print_rounded, 'Stampa'),
+    ('salva', Icons.download_rounded, 'Salva una copia sul telefono'),
     ('sostituisci', Icons.published_with_changes_rounded, 'Sostituisci con un altro file'),
     ('rinomina', Icons.edit_rounded, 'Rinomina'),
     ('sposta', Icons.drive_file_move_rounded, 'Sposta'),
@@ -503,6 +530,10 @@ Future<void> azioniDocumento(BuildContext context, Documento d) async {
       await apriConAltraApp(context, d);
     case 'condividi':
       await condividiDocumento(context, d);
+    case 'stampa':
+      await stampaDocumento(context, d);
+    case 'salva':
+      await salvaCopia(context, d);
     case 'sostituisci':
       try {
         final f = await FilePicker.pickFile();

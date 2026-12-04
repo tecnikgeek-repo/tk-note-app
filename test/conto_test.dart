@@ -1,0 +1,50 @@
+// Conto da incassare: importi scritti a mano, testo leggibile e ritorno dal testo.
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tknote/dati/conto.dart';
+import 'package:tknote/dati/modelli.dart';
+
+void main() {
+  test('importi scritti in tanti modi', () {
+    expect(centesimiDa('1000'), 100000);
+    expect(centesimiDa('1.000'), 100000);
+    expect(centesimiDa('1.000,50'), 100050);
+    expect(centesimiDa('1000.5'), 100050);
+    expect(centesimiDa('€ 30,5'), 3050);
+    expect(centesimiDa('250 €'), 25000);
+    expect(centesimiDa('abc'), isNull);
+    expect(centesimiDa(''), isNull);
+    expect(euro(123456), '1.234,56 €');
+    expect(euro(-5000), '-50,00 €');
+  });
+
+  test('il testo si rilegge uguale e il resto si ricalcola', () {
+    final c = Conto(fattura: '123/A', importo: 100000, pagamenti: [
+      Pagamento(DateTime(2026, 12, 11), 30000),
+      Pagamento(DateTime(2026, 12, 4), 20000),
+    ]);
+    final t = c.testo;
+    expect(t, contains('Fattura n. 123/A'));
+    expect(t, contains('04/12/2026 — 200,00 €'));
+    expect(t, endsWith('Resta da avere: 500,00 €'));
+    final r = Conto.daTesto(t);
+    expect(r.fattura, '123/A');
+    expect(r.importo, 100000);
+    expect(r.pagamenti.length, 2);
+    expect(r.pagamenti.first.giorno, DateTime(2026, 12, 4));
+    expect(r.resta, 50000);
+    expect(r.saldato, isFalse);
+    r.pagamenti.add(Pagamento(DateTime(2026, 12, 20), 60000));
+    expect(r.saldato, isTrue);
+    expect(r.testo, endsWith('Pagato in più: 100,00 €'));
+  });
+
+  test('nel database un conto è lista = 2 e torna conto', () {
+    final n = Nota(conto: true, testo: Conto(importo: 1000).testo);
+    final m = n.mappa;
+    expect(m['lista'], 2);
+    final x = Nota.daMappa({...m, 'id': 1});
+    expect(x.conto, isTrue);
+    expect(x.lista, isFalse);
+    expect(Conto.daTesto(x.testo).importo, 1000);
+  });
+}

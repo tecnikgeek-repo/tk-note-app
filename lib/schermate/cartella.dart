@@ -8,18 +8,21 @@ import '../dati/modelli.dart';
 import '../tema.dart';
 import 'campo_collegamenti.dart';
 import 'comuni.dart';
+import 'modifica_foglio.dart';
 
 /// Cosa aggiungere: foglio dal basso. [cartella] null = elenco principale (niente documenti).
 Future<void> aggiungi(BuildContext context, int? cartella) async {
   final s = await scegli<String>(context, 'Aggiungi', [
     ('nota', Icons.sticky_note_2_rounded, 'Nota'),
     ('lista', Icons.checklist_rounded, 'Lista'),
+    ('conto', Icons.receipt_long_rounded, 'Conto da incassare (fattura e pagamenti)'),
     if (cartella == null) ('cliente', Icons.person_add_rounded, 'Cliente (la sua cartella)'),
     ('cartella', Icons.create_new_folder_rounded, cartella == null ? 'Cartella' : 'Sottocartella'),
     if (cartella != null) ...[
       ('scansione', Icons.document_scanner_rounded, 'Scansiona un documento'),
       ('pdf', Icons.picture_as_pdf_rounded, 'PDF'),
-      ('excel', Icons.table_chart_rounded, 'Excel'),
+      ('foglio', Icons.grid_on_rounded, 'Nuovo foglio Excel da compilare'),
+      ('excel', Icons.table_chart_rounded, 'Excel dal telefono'),
       ('file', Icons.attach_file_rounded, 'Altro file (Word, foto…)'),
     ],
   ]);
@@ -29,6 +32,8 @@ Future<void> aggiungi(BuildContext context, int? cartella) async {
       await nuovaNota(context, lista: false, cartella: cartella);
     case 'lista':
       await nuovaNota(context, lista: true, cartella: cartella);
+    case 'conto':
+      await nuovaNota(context, lista: false, conto: true, cartella: cartella);
     case 'cliente':
       await vai(context, const SchermataModificaCartella(cliente: true));
     case 'cartella':
@@ -37,6 +42,8 @@ Future<void> aggiungi(BuildContext context, int? cartella) async {
       await scansiona(context, cartella!);
     case 'pdf':
       await aggiungiDocumenti(context, cartella!, estensioni: const ['pdf']);
+    case 'foglio':
+      await nuovoFoglio(context, cartella!);
     case 'excel':
       await aggiungiDocumenti(context, cartella!, estensioni: const ['xls', 'xlsx', 'xlsm', 'ods', 'csv']);
     case 'file':

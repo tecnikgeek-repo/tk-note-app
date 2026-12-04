@@ -34,6 +34,14 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
+      # sui rami di prova: le foto delle schermate (test/anteprima_test.dart), anche se una prova fallisce
+      - uses: actions/upload-artifact@v4
+        if: always() && github.ref != 'refs/heads/main'
+        continue-on-error: true
+        with:
+          name: anteprime
+          path: build/anteprime/
+          retention-days: 3
 
       # chiave fissa di tk-note dal segreto (base64): mai nel repo. Su main è obbligatoria, altrimenti i
       # telefoni riceverebbero un APK con un'altra firma e non potrebbero aggiornare.

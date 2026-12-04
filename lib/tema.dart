@@ -22,6 +22,7 @@ const configNote = ConfigTk(
   simbolo: simboloNote,
   logoOriginale: logoIcona,
   avvioColorato: true,
+  altrove: ("C'è anche per Windows, Mac e Linux", 'https://pietrodefilippis.it/software/'),
   manifestUrl: 'https://dl.dropboxusercontent.com/scl/fi/qra151uqn4rnxqf8uodaz/note-version.json?rlkey=x0gsiz1jsgpshv6eletsr8kvm',
 );
 

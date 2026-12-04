@@ -5,12 +5,15 @@ import 'package:flutter/material.dart';
 
 import '../app.dart';
 import '../dati/collegamenti.dart';
+import '../dati/conto.dart';
 import '../dati/formati.dart';
 import '../dati/modelli.dart';
 import '../dati/riquadri.dart';
 import '../tema.dart';
 import 'campo_collegamenti.dart';
 import 'comuni.dart';
+import 'conto.dart';
+import 'scegli_giorno.dart';
 
 class SchermataNota extends StatefulWidget {
   const SchermataNota(this.nota, {super.key});
@@ -40,6 +43,7 @@ class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserv
   final _fTitolo = FocusNode(), _fTesto = FocusNode();
   final _sottoCursore = ValueNotifier<Collegamento?>(null);
   late final List<_Voce> _voci = [for (final r in n.righe) _Voce(r)];
+  late final Conto _conto = Conto.daTesto(n.conto ? n.testo : '');
   late final bool _nuova = n.id == 0;
   Timer? _attesa;
   Future<void> _fila = Future.value();
@@ -83,7 +87,7 @@ class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserv
 
   void _raccogli() {
     n.titolo = _titolo.text;
-    n.testo = _testo.text;
+    n.testo = n.conto ? _conto.testo : _testo.text;
     for (final v in _voci) {
       v.riga.testo = v.c.text;
     }
@@ -153,11 +157,8 @@ class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserv
     final ora = DateTime.now();
     final base = n.promemoria > 0 ? DateTime.fromMillisecondsSinceEpoch(n.promemoria) : ora.add(const Duration(hours: 1));
     final oggi = DateTime(ora.year, ora.month, ora.day);
-    final g = await showDatePicker(
-        context: context,
-        initialDate: base.isBefore(oggi) ? oggi : base,
-        firstDate: oggi,
-        lastDate: DateTime(ora.year + 20));
+    final g = await scegliGiorno(context,
+        iniziale: base.isBefore(oggi) ? oggi : base, primo: oggi, ultimo: DateTime(ora.year + 20));
     if (g == null || !mounted) return;
     final h = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(base));
     if (h == null || !mounted) return;
@@ -185,8 +186,9 @@ class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserv
     final s = await scegli<String>(context, n.nomeVisibile, [
       ('fatta', n.fatta ? Icons.remove_done_rounded : Icons.check_rounded, n.fatta ? 'Segna da fare' : 'Segna come fatta'),
       ('cartella', Icons.drive_file_move_rounded, 'Sposta in una cartella'),
-      ('tipo', n.lista ? Icons.notes_rounded : Icons.checklist_rounded,
-          n.lista ? 'Trasforma in nota' : 'Trasforma in lista'),
+      if (!n.conto)
+        ('tipo', n.lista ? Icons.notes_rounded : Icons.checklist_rounded,
+            n.lista ? 'Trasforma in nota' : 'Trasforma in lista'),
       ('protetta', n.protetta ? Icons.lock_open_rounded : Icons.lock_rounded,
           n.protetta ? 'Togli la protezione' : 'Proteggi con il PIN'),
       ('condividi', Icons.share_rounded, 'Condividi'),
@@ -282,7 +284,11 @@ class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserv
       backgroundColor: c.fondo,
       body: Column(children: [
         Testata(
-          titolo: _nuova ? (n.lista ? 'Nuova lista' : 'Nuova nota') : (n.lista ? 'Lista' : 'Nota'),
+          titolo: n.conto
+              ? (_nuova ? 'Nuovo conto' : 'Conto da incassare')
+              : _nuova
+                  ? (n.lista ? 'Nuova lista' : 'Nuova nota')
+                  : (n.lista ? 'Lista' : 'Nota'),
           sottotitolo: dove.isEmpty ? null : dove,
           logo: false,
           indietro: () => Navigator.maybePop(context),
@@ -301,7 +307,7 @@ class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserv
                 controller: _titolo,
           focusNode: _fTitolo,
           onTap: onTap,
-                autofocus: _nuova && n.lista,
+                autofocus: _nuova && (n.lista || n.conto),
                 maxLines: null,
                 textCapitalization: TextCapitalization.sentences,
                 textInputAction: TextInputAction.next,
@@ -311,7 +317,7 @@ class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserv
                     fontSize: 21,
                     fontWeight: FontWeight.w800,
                     decoration: n.fatta ? TextDecoration.lineThrough : null),
-                decoration: _senzaBordi('Titolo'),
+                decoration: _senzaBordi(n.conto ? 'Cliente o descrizione' : 'Titolo'),
               ),),
               Wrap(spacing: 14, runSpacing: 4, children: [
                 if (n.modificata > 0) _Dato(Icons.schedule_rounded, dataBreve(n.modificata)),
@@ -322,7 +328,15 @@ class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserv
                 if (n.lista && _voci.isNotEmpty) _Dato(Icons.check_rounded, '$fatte su ${_voci.length}'),
               ]),
               const SizedBox(height: 4),
-              if (n.lista) ..._lista(c) else _foglio(c),
+              if (n.conto)
+                PannelloConto(_conto, colore: c.striscia, cambiato: () {
+                  setState(() {});
+                  _cambiata();
+                })
+              else if (n.lista)
+                ..._lista(c)
+              else
+                _foglio(c),
             ],
           ),
         ),

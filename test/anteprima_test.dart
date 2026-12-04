@@ -10,18 +10,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tknote/app.dart';
+import 'package:tknote/dati/conto.dart';
 import 'package:tknote/dati/impostazioni.dart';
+import 'package:tknote/dati/lettura.dart';
 import 'package:tknote/dati/modelli.dart';
+import 'package:tknote/dati/scrittura.dart';
 import 'package:tknote/schermate/cartella.dart';
 import 'package:tknote/schermate/home.dart';
 import 'package:tknote/schermate/impostazioni.dart';
+import 'package:tknote/schermate/lettore.dart';
+import 'package:tknote/schermate/modifica_foglio.dart';
 import 'package:tknote/schermate/nota.dart';
 import 'package:tknote/tema.dart';
 
 import 'caratteri.dart';
 import 'dati_test.dart' show archivioDiProva, dati;
 
-Future<void> _scatta(WidgetTester t, Widget w, String nome) async {
+Future<void> _scatta(WidgetTester t, Widget w, String nome, {Future<void> Function()? prima}) async {
   final k = GlobalKey();
   await t.pumpWidget(RepaintBoundary(
     key: k,
@@ -40,6 +45,7 @@ Future<void> _scatta(WidgetTester t, Widget w, String nome) async {
     ),
   ));
   await t.pump(const Duration(seconds: 1));
+  if (prima != null) await prima();
   expect(t.takeException(), isNull, reason: nome);
   await t.runAsync(() async {
     final img = await (k.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage(pixelRatio: 1);
@@ -53,7 +59,20 @@ Future<void> _scatta(WidgetTester t, Widget w, String nome) async {
 
 void main() {
   late Cartella cliente, sotto;
-  late Nota lista, testo;
+  late Nota lista, testo, conto;
+  late Documento foglio;
+  final spese = [
+    Foglio('Spese', [
+      ['Data', 'Cosa', 'Importo'],
+      ['04/12/2026', 'Benzina furgone', '85,40'],
+      ['05/12/2026', 'Pranzo cliente', '32,00'],
+      ['06/12/2026', 'Benzina furgone', '79,10'],
+      ['', 'Totale', '196,50'],
+    ]),
+    Foglio('Note', [
+      ['Promemoria'],
+    ]),
+  ];
 
   setUpAll(() async {
     configTk = configNote;
@@ -86,6 +105,17 @@ void main() {
     await archivio.salvaNota(Nota(titolo: 'Password', testo: 'segreta', colore: 3, protetta: true));
     await archivio.salvaNota(Nota(titolo: 'Viaggio', testo: 'Hotel\nAttività', colore: 6, fatta: true));
     await archivio.salvaNota(Nota(titolo: 'Appuntamento dal commercialista', testo: 'Portare i documenti', colore: 0));
+    conto = await archivio.salvaNota(Nota(
+        titolo: 'Bar Esempio, consegna arredi',
+        conto: true,
+        colore: 4,
+        cartella: cliente.id,
+        testo: Conto(fattura: '87/2026', importo: 100000, pagamenti: [
+          Pagamento(DateTime(2026, 11, 20), 20000),
+          Pagamento(DateTime(2026, 11, 27), 30000),
+          Pagamento(DateTime(2026, 12, 4), 10000),
+        ]).testo));
+    foglio = await archivio.aggiungiDocumento(cliente.id, 'Spese furgone.xlsx', Stream.value(scriviXlsx(spese)));
     await caricaCaratteri();
   });
 
@@ -105,11 +135,24 @@ void main() {
     await _scatta(t, const SchermataModificaCartella(cliente: true), '9-nuovo-cliente');
     await _scatta(t, const SchermataImpostazioni(), '10-impostazioni');
     await _scatta(t, const SchermataAvvio(), '11-avvio');
+    await _scatta(t, SchermataNota(conto), '12-conto');
+    await _scatta(t, SchermataModificaFoglio(foglio, spese), '13-foglio-modifica');
+    await _scatta(t, SchermataDocumento(foglio), '14-foglio-cerca', prima: () async {
+      // il foglio si legge in un altro isolato: si aspetta davvero
+      await t.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
+      await t.pump();
+      await t.tap(find.byTooltip('Cerca nel documento'));
+      await t.pump();
+      await t.enterText(find.byType(TextField), 'benzina');
+      await t.pump(const Duration(milliseconds: 300));
+    });
     // telefono stretto: niente deve uscire dai bordi
     t.view.physicalSize = const Size(320, 600);
     await _scatta(t, const SchermataHome(), 's-note');
     await _scatta(t, SchermataCartella(cliente.id), 's-cliente');
     await _scatta(t, SchermataNota(lista), 's-lista');
+    await _scatta(t, SchermataNota(conto), 's-conto');
+    await _scatta(t, SchermataModificaFoglio(foglio, spese), 's-foglio-modifica');
     await _scatta(t, const SchermataHome(scheda: 2), 's-calendario');
   });
 
@@ -128,5 +171,28 @@ void main() {
     expect(archivio.note.length, prima + 1);
     final n = archivio.note.firstWhere((n) => n.titolo == 'Titolo di prova');
     expect(n.testo, 'Testo di prova');
+  });
+
+  testWidgets('un pagamento aggiunto cambia il resto e resta nel testo della nota', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    final n = await t.runAsync(() => archivio.salvaNota(
+        Nota(conto: true, testo: Conto(fattura: '1', importo: 50000).testo)));
+    await t.pumpWidget(MaterialApp(theme: temaKit(), home: SchermataNota(n!)));
+    await t.pump();
+    expect(find.text('500,00 €'), findsWidgets);
+    await t.tap(find.text('Aggiungi un pagamento'));
+    await t.pumpAndSettle();
+    await t.enterText(find.widgetWithText(TextField, 'Quanto ti ha dato'), '120,50');
+    await t.tap(find.text('Salva'));
+    await t.pumpAndSettle();
+    expect(find.text('379,50 €'), findsOneWidget);
+    await t.runAsync(() async {
+      await t.pumpWidget(const SizedBox());
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+    });
+    final salvata = archivio.note.firstWhere((x) => x.id == n.id);
+    expect(salvata.conto, isTrue);
+    expect(Conto.daTesto(salvata.testo).resta, 37950);
   });
 }
