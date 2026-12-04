@@ -8,6 +8,7 @@ import '../dati/modelli.dart';
 import '../tema.dart';
 import 'campo_collegamenti.dart';
 import 'comuni.dart';
+import 'coppia.dart';
 import 'modifica_foglio.dart';
 
 /// Cosa aggiungere: foglio dal basso. [cartella] null = elenco principale (niente documenti).
@@ -149,6 +150,7 @@ class SchermataCartella extends StatelessWidget {
                       ),
                       const SizedBox(height: 16),
                     ],
+                    PulsantePreventivo(c),
                     if (cartelle.isEmpty && note.isEmpty && doc.isEmpty)
                       const StatoVuoto(Icons.folder_open_rounded, 'Cartella vuota',
                           'Tocca + per aggiungere sottocartelle, note, PDF ed Excel'),

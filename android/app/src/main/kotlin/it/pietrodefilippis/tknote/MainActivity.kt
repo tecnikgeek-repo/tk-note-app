@@ -12,6 +12,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         TkAggiornamento.registra(flutterEngine, this)
+        TkCoppia.registra(flutterEngine, this)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tk-note/documenti").setMethodCallHandler { call, result ->
             if (call.method == "apri") {
                 result.success(TkDocumenti.apri(this, call.argument<String>("percorso")!!, call.argument<String>("nome")!!))
@@ -41,6 +42,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        TkCoppia.nuovo(this, intent)
         val id = intent.getIntExtra(TkRiquadro.NOTA, 0)
         intent.removeExtra(TkRiquadro.NOTA)
         if (id != 0) canale?.invokeMethod("apri", id)

@@ -11,6 +11,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tknote/app.dart';
 import 'package:tknote/dati/conto.dart';
+import 'package:tknote/dati/coppia.dart';
 import 'package:tknote/dati/impostazioni.dart';
 import 'package:tknote/dati/lettura.dart';
 import 'package:tknote/dati/modelli.dart';
@@ -174,6 +175,22 @@ void main() {
     expect(archivio.note.length, prima + 1);
     final n = archivio.note.firstWhere((n) => n.titolo == 'Titolo di prova');
     expect(n.testo, 'Testo di prova');
+  });
+
+  testWidgets('il cliente di tk-clienti ritrova la sua cartella e completa i contatti', (t) async {
+    await t.runAsync(() async {
+      final x = await archivio.salvaCartella(Cartella(nome: 'RETTIFICHE  Punzo', cliente: true, telefono: '333 1234567'));
+      final a = await cartellaDelCliente(archivio, ClienteCoppia(nome: 'Rettifiche Punzo', email: 'info@esempio.it'));
+      expect(a.id, x.id);
+      expect(a.email, 'info@esempio.it');
+      expect(a.telefono, '333 1234567');
+      final b = await cartellaDelCliente(archivio, ClienteCoppia(nome: 'Altro nome', telefono: '+39 3331234567'));
+      expect(b.id, x.id, reason: 'stesso telefono = stesso cliente');
+      final c = await cartellaDelCliente(archivio, ClienteCoppia(nome: 'Cliente nuovo', telefono: '081 555'));
+      expect(c.id == x.id, isFalse);
+      expect(c.cliente, isTrue);
+      expect(ClienteCoppia.daJson(ClienteCoppia.daCartella(c).json).nome, 'Cliente nuovo');
+    });
   });
 
   testWidgets('un pagamento aggiunto cambia il resto e resta nel testo della nota', (t) async {

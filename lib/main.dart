@@ -14,12 +14,14 @@ import 'package:pdfrx/pdfrx.dart';
 
 import 'app.dart';
 import 'dati/archivio.dart';
+import 'dati/coppia.dart';
 import 'dati/database.dart';
 import 'dati/drive.dart';
 import 'dati/impostazioni.dart';
 import 'dati/promemoria.dart';
 import 'dati/riquadri.dart';
 import 'schermate/comuni.dart';
+import 'schermate/coppia.dart';
 import 'schermate/home.dart';
 import 'schermate/sicurezza.dart';
 import 'tema.dart';
@@ -45,6 +47,21 @@ bool _pronta = false;
 void _chiediNota(int id) {
   _daAprire = id;
   if (_pronta) _apriNotaInAttesa();
+}
+
+// arrivato da tk-clienti prima che l'app fosse pronta: si gestisce appena c'è la home
+Map<String, dynamic>? _daTkClienti;
+
+void _chiediDaTkClienti(Map<String, dynamic> m) {
+  _daTkClienti = m;
+  if (_pronta) _arrivoInAttesa();
+}
+
+void _arrivoInAttesa() {
+  final m = _daTkClienti, c = _navigatore.currentContext;
+  if (m == null || c == null) return;
+  _daTkClienti = null;
+  arrivoDaTkClienti(c, m);
 }
 
 void _apriNotaInAttesa() {
@@ -74,6 +91,7 @@ Future<void> _inizializza() async {
   promemoria = Promemoria(_chiediNota);
   await promemoria!.avvia();
   await Riquadri.ascolta(_chiediNota);
+  await Coppia.ascolta(_chiediDaTkClienti);
   void aggiorna() {
     promemoria!.pianifica(() => archivio.note);
     Riquadri.aggiorna(archivio.note);
@@ -194,6 +212,7 @@ class AppNote extends StatelessWidget {
                 onPronta: () {
                   _pronta = true;
                   _apriNotaInAttesa();
+                  _arrivoInAttesa();
                 },
               );
             }),
