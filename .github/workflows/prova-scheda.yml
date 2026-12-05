@@ -43,7 +43,20 @@ jobs:
           script: |
             mkdir -p esito
             timeout 1500 flutter test integration_test/scheda_test.dart -d emulator-5554 > esito/prova.txt 2>&1 || true
-            for f in $(adb shell run-as it.pietrodefilippis.tknote ls app_flutter | grep -oE 'foto-[a-z0-9-]+[.]png|[a-z-]+[.]pdf'); do adb exec-out run-as it.pietrodefilippis.tknote cat "app_flutter/$f" > "esito/$f"; done || true
+            python3 - <<'PY'
+            import base64, collections
+            pezzi = collections.OrderedDict(); pdf = []
+            for l in open('esito/prova.txt', encoding='utf-8', errors='ignore'):
+                l = l.strip()
+                if l.startswith('IMG '):
+                    _, nome, dati = l.split(' ', 2); pezzi.setdefault(nome, []).append(dati)
+                elif l.startswith('PDF '):
+                    pdf.append(l[4:])
+            for nome, p in pezzi.items():
+                open(f'esito/{nome}.png', 'wb').write(base64.b64decode(''.join(p)))
+            if pdf:
+                open('esito/prova-scheda.pdf', 'wb').write(base64.b64decode(''.join(pdf)))
+            PY
             pdftoppm -png -r 70 esito/prova-scheda.pdf esito/pdf || true
             ls -la esito
       - uses: actions/upload-artifact@v4

@@ -1,6 +1,7 @@
 // Prova della scheda lavori sul telefono finto: primo avvio con la scelta del settore, una scheda
 // dell'officina compilata, il modulo dei campi, la scheda nell'elenco della cartella e il PDF.
 // «FOTO nome» nel registro = il workflow fotografa lo schermo in quel momento.
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -45,8 +46,12 @@ void main() {
     await t.runAsync(() async {
       final img = await strato.toImage(vista.paintBounds, pixelRatio: vista.flutterView.devicePixelRatio);
       final dati = await img.toByteData(format: ui.ImageByteFormat.png);
-      final dir = await getApplicationDocumentsDirectory();
-      await File('${dir.path}/foto-$nome.png').writeAsBytes(dati!.buffer.asUint8List());
+      // a pezzi nel registro della prova: a fine prova l'app (e i suoi file) viene disinstallata
+      final b64 = base64Encode(dati!.buffer.asUint8List());
+      for (var i = 0; i < b64.length; i += 900) {
+        // ignore: avoid_print
+        print('IMG $nome ${b64.substring(i, i + 900 > b64.length ? b64.length : i + 900)}');
+      }
     });
     // ignore: avoid_print
     print('FOTO $nome');
@@ -110,9 +115,9 @@ void main() {
     await t.tap(find.text('Campi'));
     await fermo(t);
     await foto(t, '7-campi');
-    await t.pageBack();
+    await t.state<NavigatorState>(find.byType(Navigator).first).maybePop();
     await fermo(t);
-    await t.pageBack();
+    await t.state<NavigatorState>(find.byType(Navigator).first).maybePop();
     await fermo(t, 2500);
 
     final note = archivio.noteIn(c.id);
@@ -126,8 +131,11 @@ void main() {
     expect(note.where((n) => n.conto).length, 1);
 
     final pdf = await pdfDaScheda(s, cliente: c.nome, contatti: [c.telefono, c.email]);
-    final dir = await getApplicationDocumentsDirectory();
-    await File('${dir.path}/prova-scheda.pdf').writeAsBytes(pdf);
+    final p64 = base64Encode(pdf);
+    for (var i = 0; i < p64.length; i += 900) {
+      // ignore: avoid_print
+      print('PDF ${p64.substring(i, i + 900 > p64.length ? p64.length : i + 900)}');
+    }
 
     await vai(t.element(find.byType(Scaffold).first), SchermataCartella(c.id));
     await fermo(t, 1500);
