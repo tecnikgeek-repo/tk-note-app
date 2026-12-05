@@ -107,5 +107,20 @@ void main() {
     await vai(t.element(find.byType(Scaffold).first), SchermataCartella(c.id));
     await t.pumpAndSettle(const Duration(seconds: 1));
     await foto(t, '8-cartella');
+
+    // un altro settore: in edilizia niente targa né km
+    await impostazioni.impostaSettore('edilizia');
+    // ignore: unawaited_futures
+    nuovaNota(t.element(find.byType(Scaffold).first), lista: false, scheda: modelloScelto, cartella: c.id);
+    await aspetta(t, find.widgetWithText(TextField, 'Cantiere'));
+    expect(find.widgetWithText(TextField, 'Targa'), findsNothing);
+    await t.enterText(find.widgetWithText(TextField, 'Cantiere'), 'Ristrutturazione bagno');
+    await t.enterText(find.widgetWithText(TextField, 'Indirizzo'), 'Via Roma 12');
+    await t.enterText(find.widgetWithText(TextField, 'Lavorazione').first, 'Posa piastrelle');
+    await t.enterText(find.widgetWithText(TextField, 'Unità').first, 'mq');
+    await t.enterText(find.widgetWithText(TextField, 'Quantità').first, '18');
+    await t.enterText(find.widgetWithText(TextField, 'Prezzo €').first, '25');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await foto(t, '9-edilizia');
   });
 }
