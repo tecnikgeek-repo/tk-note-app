@@ -170,3 +170,88 @@ class StatoVuoto extends StatelessWidget {
         ]),
       );
 }
+
+// Gli stessi componenti di tk-clienti (app e programmi gemelli: cambia solo il colore).
+/// Etichetta a sinistra, valore a destra (riepiloghi, contatti).
+class InfoRiga extends StatelessWidget {
+  const InfoRiga(this.etichetta, this.valore, {super.key, this.colore = navy, this.grande = false});
+
+  final String etichetta, valore;
+  final Color colore;
+  final bool grande;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(etichetta,
+              style: TextStyle(
+                  color: grande ? navy : grigio500,
+                  fontSize: grande ? 15 : 13.5,
+                  fontWeight: grande ? FontWeight.w800 : FontWeight.w600)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(valore,
+                textAlign: TextAlign.right,
+                style: TextStyle(color: colore, fontSize: grande ? 18 : 13.5, fontWeight: FontWeight.w800)),
+          ),
+        ]),
+      );
+}
+
+/// Titolo di una card con l'icona colorata.
+class TitoloCard extends StatelessWidget {
+  const TitoloCard(this.titolo, {super.key, this.icona, this.colore = accento, this.destra});
+
+  final String titolo;
+  final IconData? icona;
+  final Color colore;
+  final Widget? destra;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Row(children: [
+          if (icona != null) ...[
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(color: colore.withValues(alpha: .13), borderRadius: BorderRadius.circular(10)),
+              child: Icon(icona, color: colore, size: 18),
+            ),
+            const SizedBox(width: 10),
+          ],
+          Expanded(child: Text(titolo, style: const TextStyle(color: navy, fontSize: 15, fontWeight: FontWeight.w800))),
+          ?destra,
+        ]),
+      );
+}
+
+
+/// Calendario come nei programmi per computer (CalendarioTk): giorno scelto pieno nel colore, oggi cerchiato,
+/// testata grigia in maiuscolo. Per le finestre di scelta della data: `Theme(data: temaCalendario(context), …)`.
+ThemeData temaCalendario(BuildContext context) {
+  final t = Theme.of(context);
+  final forma = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
+  return t.copyWith(
+    colorScheme: t.colorScheme.copyWith(primary: accento, onPrimary: Colors.white),
+    datePickerTheme: DatePickerThemeData(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      headerBackgroundColor: navy,
+      headerForegroundColor: Colors.white,
+      dayShape: WidgetStatePropertyAll(forma),
+      dayStyle: const TextStyle(fontWeight: FontWeight.w700),
+      weekdayStyle: const TextStyle(color: grigio400, fontSize: 11, fontWeight: FontWeight.w800),
+      todayBorder: const BorderSide(color: accento, width: 1.6),
+      todayForegroundColor: const WidgetStatePropertyAll(accentoScuro),
+      todayBackgroundColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? accento : accentoChiaro),
+      dayBackgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? accento : null),
+      dayForegroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Colors.white : navy),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      confirmButtonStyle: TextButton.styleFrom(foregroundColor: accentoScuro, textStyle: const TextStyle(fontWeight: FontWeight.w800)),
+      cancelButtonStyle: TextButton.styleFrom(foregroundColor: grigio500, textStyle: const TextStyle(fontWeight: FontWeight.w700)),
+    ),
+  );
+}

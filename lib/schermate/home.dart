@@ -1,6 +1,7 @@
 // Schermata principale: Note, Cartelle, Calendario, Cerca.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:table_calendar/table_calendar.dart';
 
 import '../app.dart';
@@ -271,6 +272,14 @@ class _SchermataHomeState extends State<SchermataHome> {
     ];
   }
 
+  Widget _freccia(IconData i) => Container(
+        width: 34,
+        height: 34,
+        decoration: BoxDecoration(
+            color: grigio50, border: Border.all(color: grigio200), borderRadius: BorderRadius.circular(10)),
+        child: Icon(i, color: navy, size: 20),
+      );
+
   List<Widget> _calendario() {
     final note = archivio.note.where((n) => n.promemoria > 0).toList();
     final oggi = note.where((n) => cadeIl(n, _giorno)).toList()
@@ -288,7 +297,12 @@ class _SchermataHomeState extends State<SchermataHome> {
           availableGestures: AvailableGestures.horizontalSwipe,
           availableCalendarFormats: const {CalendarFormat.month: 'Mese'},
           rowHeight: 46,
-          daysOfWeekHeight: 24,
+          daysOfWeekHeight: 26,
+          daysOfWeekStyle: DaysOfWeekStyle(
+            dowTextFormatter: (d, l) => DateFormat.E(l).format(d).toUpperCase(),
+            weekdayStyle: const TextStyle(color: grigio400, fontSize: 11, fontWeight: FontWeight.w800),
+            weekendStyle: const TextStyle(color: grigio400, fontSize: 11, fontWeight: FontWeight.w800),
+          ),
           selectedDayPredicate: (d) => isSameDay(d, _giorno),
           onDaySelected: (d, f) => setState(() {
             _giorno = d;
@@ -296,16 +310,31 @@ class _SchermataHomeState extends State<SchermataHome> {
           }),
           onPageChanged: (f) => _mese = f,
           eventLoader: (d) => note.where((n) => cadeIl(n, d)).toList(),
-          headerStyle: const HeaderStyle(
+          // come CalendarioTk dei programmi per computer
+          headerStyle: HeaderStyle(
               titleCentered: true,
               formatButtonVisible: false,
-              titleTextStyle: TextStyle(color: navy, fontSize: 16, fontWeight: FontWeight.w800)),
+              leftChevronIcon: _freccia(Icons.chevron_left_rounded),
+              rightChevronIcon: _freccia(Icons.chevron_right_rounded),
+              titleTextStyle: const TextStyle(color: navy, fontSize: 16, fontWeight: FontWeight.w800)),
           calendarStyle: const CalendarStyle(
-            outsideDaysVisible: false,
-            markersMaxCount: 3,
-            markerDecoration: BoxDecoration(color: accentoScuro, shape: BoxShape.circle),
-            selectedDecoration: BoxDecoration(color: accento, shape: BoxShape.circle),
-            todayDecoration: BoxDecoration(color: accentoChiaro, shape: BoxShape.circle),
+            outsideDaysVisible: true,
+            cellMargin: EdgeInsets.all(4),
+            markersMaxCount: 1,
+            markerSize: 5,
+            markerDecoration: BoxDecoration(color: accento, shape: BoxShape.circle),
+            defaultDecoration: BoxDecoration(borderRadius: BorderRadius.all(Radius.circular(12))),
+            weekendDecoration: BoxDecoration(borderRadius: BorderRadius.all(Radius.circular(12))),
+            outsideDecoration: BoxDecoration(borderRadius: BorderRadius.all(Radius.circular(12))),
+            holidayDecoration: BoxDecoration(borderRadius: BorderRadius.all(Radius.circular(12))),
+            disabledDecoration: BoxDecoration(borderRadius: BorderRadius.all(Radius.circular(12))),
+            selectedDecoration: BoxDecoration(color: accento, borderRadius: BorderRadius.all(Radius.circular(12))),
+            todayDecoration: BoxDecoration(
+                color: accentoChiaro, border: Border.fromBorderSide(BorderSide(color: accento, width: 1.6)), borderRadius: BorderRadius.all(Radius.circular(12))),
+            defaultTextStyle: TextStyle(color: navy, fontWeight: FontWeight.w700),
+            weekendTextStyle: TextStyle(color: navy, fontWeight: FontWeight.w700),
+            outsideTextStyle: TextStyle(color: grigio300),
+            selectedTextStyle: TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
             todayTextStyle: TextStyle(color: accentoScuro, fontWeight: FontWeight.w800),
           ),
         ),

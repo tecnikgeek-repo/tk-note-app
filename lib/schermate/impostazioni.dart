@@ -153,43 +153,65 @@ class _SchermataImpostazioniState extends State<SchermataImpostazioni> {
     }
   }
 
-  List<Widget> _drive() => [
-        if (!impostazioni.drive)
-          _voce(Icons.cloud_rounded, 'Collega Google Drive', 'Le stesse note su tutti i tuoi telefoni', _collegaDrive)
-        else ...[
-          ListenableBuilder(
-            listenable: regista,
-            builder: (_, _) => _voce(
-                Icons.cloud_done_rounded,
-                'Sincronizza adesso',
-                regista.inCorso
-                    ? 'Sto sincronizzando…'
-                    : [
-                        [
-                          if (regista.esito.isNotEmpty) regista.esito,
-                          if (impostazioni.ultimaSync > 0) 'Ultima volta: ${dataOra(impostazioni.ultimaSync)}',
-                        ].join(' · '),
-                        if (impostazioni.driveAccount.isNotEmpty) 'Account: ${impostazioni.driveAccount}',
-                        if (impostazioni.altriTelefoni == 0)
-                          'Nessun altro telefono su questo account: collegalo con la stessa email'
-                        else if (impostazioni.altriTelefoni > 0)
-                          '${impostazioni.altriTelefoni == 1 ? 'Un altro telefono collegato' : '${impostazioni.altriTelefoni} altri telefoni collegati'}'
-                              '${impostazioni.ultimoAltri > 0 ? ', ultimo invio ${dataOra(impostazioni.ultimoAltri)}' : ''}',
-                      ].where((x) => x.isNotEmpty).join('\n'),
-                () => regista.subito()),
-          ),
-          ListenableBuilder(
-            listenable: regista,
-            builder: (_, _) => regista.esito.startsWith('Ricollega')
-                ? _voce(Icons.login_rounded, 'Ricollega Google Drive', null, _collegaDrive)
-                : const SizedBox.shrink(),
-          ),
-          _voce(Icons.link_off_rounded, 'Scollega Google Drive', null, _scollegaDrive),
-        ],
-      ];
+  /// Google Drive: la stessa card di tk-clienti e dei due programmi per computer.
+  Widget _cardDrive() => ListenableBuilder(
+        listenable: regista,
+        builder: (_, _) {
+          final occupato = _occupata || regista.inCorso;
+          if (!impostazioni.drive) {
+            return _card('Google Drive', Icons.cloud_rounded,
+                'Le tue note uguali su tutti i telefoni e i computer, e al sicuro se cambi telefono. Si sincronizzano da sole.', [
+              BottoneTk(testo: 'Collega Google Drive', icona: Icons.cloud_rounded, onTap: occupato ? null : _collegaDrive),
+            ]);
+          }
+          final altri = impostazioni.altriTelefoni;
+          return _card('Google Drive', Icons.cloud_done_rounded, 'Note, liste, cartelle e documenti si sincronizzano da soli.', [
+            if (impostazioni.driveAccount.isNotEmpty) InfoRiga('Account', impostazioni.driveAccount),
+            InfoRiga('Stato', regista.inCorso ? 'Sto sincronizzando…' : (regista.esito.isEmpty ? '—' : regista.esito)),
+            InfoRiga('Ultima volta', impostazioni.ultimaSync > 0 ? dataOra(impostazioni.ultimaSync) : '—'),
+            InfoRiga(
+                'Altri dispositivi',
+                altri < 0
+                    ? '—'
+                    : altri == 0
+                        ? 'nessuno: collega gli altri con la stessa email'
+                        : '$altri${impostazioni.ultimoAltri > 0 ? ', ultimo invio ${dataOra(impostazioni.ultimoAltri)}' : ''}'),
+            const SizedBox(height: 8),
+            if (regista.esito.startsWith('Ricollega')) ...[
+              BottoneTk(testo: 'Ricollega Google Drive', icona: Icons.login_rounded, onTap: occupato ? null : _collegaDrive),
+              const SizedBox(height: 8),
+            ],
+            BottoneTk(testo: 'Sincronizza adesso', icona: Icons.sync_rounded, onTap: occupato ? null : () => regista.subito()),
+            const SizedBox(height: 8),
+            BottoneTk(
+                testo: 'Scollega Google Drive', icona: Icons.link_off_rounded, chiaro: true, onTap: occupato ? null : _scollegaDrive),
+          ]);
+        },
+      );
+
+  /// Card con titolo e icona, testo grigio e contenuto (come in tk-clienti).
+  Widget _card(String titolo, IconData icona, String? testo, List<Widget> figli) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: CardTk(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            TitoloCard(titolo, icona: icona),
+            if (testo != null) ...[
+              Text(testo, style: const TextStyle(color: grigio500, fontSize: 12.5, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 8),
+            ],
+            ...figli,
+          ]),
+        ),
+      );
 
   Widget _voce(IconData i, String titolo, String? sotto, VoidCallback onTap) => ListTile(
-        leading: Icon(i, color: accento),
+        contentPadding: EdgeInsets.zero,
+        leading: Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(color: accento.withValues(alpha: .13), borderRadius: BorderRadius.circular(10)),
+          child: Icon(i, color: accentoScuro, size: 19),
+        ),
         title: Text(titolo, style: const TextStyle(fontWeight: FontWeight.w700)),
         subtitle: sotto == null ? null : Text(sotto, style: const TextStyle(color: grigio500, fontSize: 12.5)),
         trailing: const Icon(Icons.chevron_right_rounded, color: grigio300),
@@ -197,6 +219,7 @@ class _SchermataImpostazioniState extends State<SchermataImpostazioni> {
       );
 
   Widget _interruttore(String titolo, bool v, Future<void> Function(bool) f) => SwitchListTile(
+        contentPadding: EdgeInsets.zero,
         activeTrackColor: accento,
         value: v,
         title: Text(titolo, style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -204,14 +227,6 @@ class _SchermataImpostazioniState extends State<SchermataImpostazioni> {
           await f(x);
           _ridisegna();
         },
-      );
-
-  Widget _sezione(String titolo, List<Widget> voci) => Padding(
-        padding: const EdgeInsets.only(bottom: 18),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 8), child: TitoloSezione(titolo)),
-          CardTk(padding: const EdgeInsets.symmetric(vertical: 4), child: Column(children: voci)),
-        ]),
       );
 
   @override
@@ -223,13 +238,16 @@ class _SchermataImpostazioniState extends State<SchermataImpostazioni> {
             child: ListView(
               padding: EdgeInsets.fromLTRB(14, 16, 14, 24 + MediaQuery.of(context).padding.bottom),
               children: [
-                _sezione('Le tue note', [
+                _cardDrive(),
+                if (Coppia.possibile) const CardInCoppia(),
+                _card('Le tue note', Icons.sticky_note_2_rounded, null, [
                   _voce(Icons.archive_rounded, 'Archivio', 'Note messe da parte',
                       () => vai(context, const SchermataArchivio())),
                   _voce(Icons.delete_rounded, 'Cestino', 'Recupera quello che hai eliminato',
                       () => vai(context, const SchermataCestino())),
                 ]),
-                _sezione('Schede lavori', [
+                _card('Schede lavori', Icons.handyman_rounded,
+                    'Le schede dei lavori con i campi del tuo settore, da stampare o mandare in PDF.', [
                   _voce(iconaSettore(modelloScelto?.icona ?? 'lavoro'), 'Settore: ${modelloScelto?.settore ?? 'da scegliere'}',
                       'I campi già pronti per le schede nuove', () async {
                     await scegliSettore(context);
@@ -257,7 +275,7 @@ class _SchermataImpostazioniState extends State<SchermataImpostazioni> {
                       _ridisegna();
                     }),
                 ]),
-                _sezione('Sicurezza', [
+                _card('Sicurezza', Icons.lock_rounded, 'Un PIN protegge le note che scegli tu.', [
                   _voce(Icons.pin_rounded, impostazioni.haPin ? 'Cambia PIN' : 'Imposta un PIN',
                       impostazioni.haPin ? null : 'Serve per proteggere le note', () async {
                     if (await impostaPin(context) && context.mounted) avviso(context, 'PIN salvato');
@@ -276,9 +294,7 @@ class _SchermataImpostazioniState extends State<SchermataImpostazioni> {
                     _voce(Icons.no_encryption_rounded, 'Togli il PIN', null, _togliPin),
                   ],
                 ]),
-                _sezione('Google Drive', _drive()),
-                if (Coppia.possibile) _sezione('In coppia con tk-clienti', [const VociInCoppia()]),
-                _sezione('Copia di sicurezza', [
+                _card('Copia di sicurezza', Icons.backup_rounded, null, [
                   _voce(Icons.backup_rounded, 'Crea una copia',
                       'Un file con tutto: note, cartelle e documenti. Chi ha il file può leggerlo, anche le note protette.', _copia),
                   _voce(Icons.restore_rounded, 'Rimetti una copia', 'Sostituisce quello che c\'è ora nell\'app', _ripristina),
