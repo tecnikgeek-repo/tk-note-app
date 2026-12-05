@@ -16,7 +16,14 @@ import 'modelli.dart';
 /// Il cliente come lo passano le due app (stessi nomi dei campi in tk-clienti).
 /// [uid] = la cartella qui, [rif] = il cliente in tk-clienti, se si conosce già.
 class ClienteCoppia {
-  ClienteCoppia({this.uid = '', this.rif = '', this.nome = '', this.telefono = '', this.email = '', this.indirizzo = ''});
+  ClienteCoppia({
+    this.uid = '',
+    this.rif = '',
+    this.nome = '',
+    this.telefono = '',
+    this.email = '',
+    this.indirizzo = '',
+  });
 
   String uid, rif, nome, telefono, email, indirizzo;
 
@@ -25,17 +32,46 @@ class ClienteCoppia {
       final m = jsonDecode(t ?? '') as Map<String, dynamic>;
       String s(String k) => '${m[k] ?? ''}'.trim();
       return ClienteCoppia(
-          uid: s('uid'), rif: s('rif'), nome: s('nome'), telefono: s('telefono'), email: s('email'), indirizzo: s('indirizzo'));
+        uid: s('uid'),
+        rif: s('rif'),
+        nome: s('nome'),
+        telefono: s('telefono'),
+        email: s('email'),
+        indirizzo: s('indirizzo'),
+      );
     } catch (_) {
       return ClienteCoppia();
     }
   }
 
   factory ClienteCoppia.daCartella(Cartella c) => ClienteCoppia(
-      uid: c.uid, rif: c.rifClienti, nome: c.nome.trim(), telefono: c.telefono, email: c.email, indirizzo: c.indirizzo);
+    uid: c.uid,
+    rif: c.rifClienti,
+    nome: c.nome.trim(),
+    telefono: c.telefono,
+    email: c.email,
+    indirizzo: c.indirizzo,
+  );
 
-  String get json => jsonEncode(
-      {'uid': uid, 'rif': rif, 'nome': nome, 'telefono': telefono, 'email': email, 'indirizzo': indirizzo});
+  factory ClienteCoppia.daMappa(Map<String, String> m) => ClienteCoppia(
+    uid: m['uid'] ?? '',
+    rif: m['rif'] ?? '',
+    nome: m['nome'] ?? '',
+    telefono: m['telefono'] ?? '',
+    email: m['email'] ?? '',
+    indirizzo: m['indirizzo'] ?? '',
+  );
+
+  Map<String, String> get mappa => {
+    'uid': uid,
+    'rif': rif,
+    'nome': nome,
+    'telefono': telefono,
+    'email': email,
+    'indirizzo': indirizzo,
+  };
+
+  String get json => jsonEncode(mappa);
 }
 
 String _normale(String s) => s.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -50,27 +86,41 @@ String _cifre(String s) {
 /// Il legame col cliente si ricorda. I contatti che mancano si completano con quelli arrivati, quelli scritti qui
 /// non si toccano.
 Future<Cartella> cartellaDelCliente(Archivio a, ClienteCoppia c) async {
+  final trovata = trovaCartellaDelCliente(a, c);
+  if (trovata == null) {
+    return a.salvaCartella(
+      Cartella(
+        nome: c.nome.isEmpty ? 'Cliente' : c.nome,
+        cliente: true,
+        telefono: c.telefono,
+        email: c.email,
+        indirizzo: c.indirizzo,
+        rifClienti: c.uid,
+      ),
+    );
+  }
+  return _completaCartella(a, trovata, c);
+}
+
+/// La cartella del cliente se c'è già (stesse regole di [cartellaDelCliente]), senza crearla.
+Cartella? trovaCartellaDelCliente(Archivio a, ClienteCoppia c) {
   final nome = _normale(c.nome), tel = _cifre(c.telefono);
   final vive = a.tutteCartelle.where((x) => x.cestinata == 0 && !a.cartellaNascosta(x.id)).toList();
   Cartella? trovata;
   if (c.uid.isNotEmpty) trovata = vive.where((x) => x.rifClienti == c.uid).firstOrNull;
   if (trovata == null && c.rif.isNotEmpty) trovata = vive.where((x) => x.uid == c.rif).firstOrNull;
   if (trovata == null && nome.isNotEmpty) {
-    trovata = vive.where((x) => x.cliente && _normale(x.nome) == nome).firstOrNull ??
+    trovata =
+        vive.where((x) => x.cliente && _normale(x.nome) == nome).firstOrNull ??
         vive.where((x) => _normale(x.nome) == nome).firstOrNull;
   }
   if (trovata == null && tel.length >= 6) {
     trovata = vive.where((x) => x.cliente && _cifre(x.telefono) == tel).firstOrNull;
   }
-  if (trovata == null) {
-    return a.salvaCartella(Cartella(
-        nome: c.nome.isEmpty ? 'Cliente' : c.nome,
-        cliente: true,
-        telefono: c.telefono,
-        email: c.email,
-        indirizzo: c.indirizzo,
-        rifClienti: c.uid));
-  }
+  return trovata;
+}
+
+Future<Cartella> _completaCartella(Archivio a, Cartella trovata, ClienteCoppia c) async {
   var cambiata = false;
   if (c.uid.isNotEmpty && trovata.rifClienti != c.uid) {
     trovata.rifClienti = c.uid;
@@ -94,6 +144,20 @@ Future<Cartella> cartellaDelCliente(Archivio a, ClienteCoppia c) async {
   }
   return cambiata ? a.salvaCartella(trovata) : trovata;
 }
+
+/// La rubrica di tk-note per il giro nello spazio Google: le cartelle dei clienti (non cestinate né nascoste)
+/// vanno in tk-clienti, i clienti di tk-clienti diventano cartelle qui (quelli cancellati qui non tornano).
+RubricaCoppia rubricaTkNote(Archivio a) => RubricaCoppia(
+  mia: () => [
+    for (final c in a.tutteCartelle)
+      if (c.cliente && c.cestinata == 0 && c.uid.isNotEmpty && !a.cartellaNascosta(c.id))
+        ClienteCoppia.daCartella(c).mappa,
+  ],
+  arriva: (m, {required nuovo}) async {
+    final x = ClienteCoppia.daMappa(m);
+    if (nuovo || trovaCartellaDelCliente(a, x) != null) await cartellaDelCliente(a, x);
+  },
+);
 
 /// Quello che un arrivo da tk-clienti ha fatto: la cartella, il conto (se c'è) e la frase da mostrare.
 class EsitoArrivo {
@@ -125,21 +189,32 @@ Future<EsitoArrivo> eseguiArrivo(Archivio a, Map<String, dynamic> m, {required i
       try {
         f.deleteSync();
       } catch (_) {}
-      return EsitoArrivo(c, uguale != null ? 'Preventivo aggiornato in «${c.nome}»' : 'Preventivo messo in «${c.nome}»');
+      return EsitoArrivo(
+        c,
+        uguale != null ? 'Preventivo aggiornato in «${c.nome}»' : 'Preventivo messo in «${c.nome}»',
+      );
     case 'conto':
       final titolo = (m['titolo'] as String?)?.trim() ?? '';
       final importo = int.tryParse('${m['importo'] ?? ''}') ?? 0;
       final gia = titolo.isEmpty ? null : a.noteIn(c.id).where((n) => n.conto && n.titolo.trim() == titolo).firstOrNull;
-      final n = gia ??
-          await a.salvaNota(Nota(
-            conto: true,
-            cartella: c.id,
-            titolo: titolo,
-            colore: colore,
-            testo: Conto(fattura: (m['fattura'] as String?)?.trim() ?? '', importo: importo).testo,
-          ));
-      return EsitoArrivo(c, gia != null ? '${titolo.isEmpty ? 'Conto' : titolo}: c\'era già in «${c.nome}»'
-          : 'Conto ${titolo.isEmpty ? '' : '«$titolo» '}in «${c.nome}»', nota: n);
+      final n =
+          gia ??
+          await a.salvaNota(
+            Nota(
+              conto: true,
+              cartella: c.id,
+              titolo: titolo,
+              colore: colore,
+              testo: Conto(fattura: (m['fattura'] as String?)?.trim() ?? '', importo: importo).testo,
+            ),
+          );
+      return EsitoArrivo(
+        c,
+        gia != null
+            ? '${titolo.isEmpty ? 'Conto' : titolo}: c\'era già in «${c.nome}»'
+            : 'Conto ${titolo.isEmpty ? '' : '«$titolo» '}in «${c.nome}»',
+        nota: n,
+      );
     default:
       return EsitoArrivo(c, 'Cartella «${c.nome}»');
   }

@@ -23,21 +23,26 @@ String? _nome, _versione;
 Future<CoppiaNuvola> coppiaNuvola([Drive? d]) async {
   _nome ??= await Coppia.nomeDispositivo();
   _versione ??= (await PackageInfo.fromPlatform()).version;
-  return CoppiaNuvola(d ?? Drive(), impostazioni,
-      app: 'tk-note',
-      dispositivo: impostazioni.dispositivo,
-      nome: _nome!,
-      piattaforma: Coppia.piattaforma,
-      versione: _versione!,
-      temp: await getTemporaryDirectory());
+  return CoppiaNuvola(
+    d ?? Drive(),
+    impostazioni,
+    app: 'tk-note',
+    dispositivo: impostazioni.dispositivo,
+    nome: _nome!,
+    piattaforma: Coppia.piattaforma,
+    versione: _versione!,
+    temp: await getTemporaryDirectory(),
+  );
 }
 
 /// Quello che il regista esegue quando Drive è collegato: i dati, poi la coppia (presenza e messaggi da tk-clienti).
 Future<void> sincronizzaDrive() async {
   final s = sincronizzatoreDrive(await getTemporaryDirectory());
   await s.esegui();
-  await (await coppiaNuvola(s.nuvola as Drive))
-      .giro((m) => arrivoDaNuvola(archivio, impostazioni, m, colore: impostazioni.coloreNuove));
+  await (await coppiaNuvola(s.nuvola as Drive)).giro(
+    (m) => arrivoDaNuvola(archivio, impostazioni, m, colore: impostazioni.coloreNuove),
+    rubrica: rubricaTkNote(archivio),
+  );
   await impostazioni.impostaUltimaSync(adesso());
   await impostazioni.impostaAltri(s.altri, s.ultimoAltri?.millisecondsSinceEpoch ?? 0);
   if (impostazioni.driveAccount.isEmpty) {
@@ -48,14 +53,21 @@ Future<void> sincronizzaDrive() async {
   }
 }
 
-Sincronizzatore sincronizzatoreDrive(Directory temp) => Sincronizzatore(archivio, Drive(), impostazioni.dispositivo, temp,
-    fine: () => regista.inSilenzio(archivio.sincronizzato));
+Sincronizzatore sincronizzatoreDrive(Directory temp) => Sincronizzatore(
+  archivio,
+  Drive(),
+  impostazioni.dispositivo,
+  temp,
+  fine: () => regista.inSilenzio(archivio.sincronizzato),
+);
 
 class AccessoGoogle {
   static Future<void>? _pronto;
 
-  static Future<void> _avvia() => _pronto ??= GoogleSignIn.instance
-      .initialize(clientId: Platform.isIOS ? _iphone : null, serverClientId: Platform.isAndroid ? _web : null);
+  static Future<void> _avvia() => _pronto ??= GoogleSignIn.instance.initialize(
+    clientId: Platform.isIOS ? _iphone : null,
+    serverClientId: Platform.isAndroid ? _web : null,
+  );
 
   /// Chiede l'accesso a Drive. Falso se l'utente annulla.
   static Future<bool> collega() async {
@@ -103,7 +115,7 @@ class Drive implements Nuvola, CasellaCoppia {
 
   /// Una richiesta; se la chiave è scaduta ne prende un'altra e riprova una volta.
   Future<http.StreamedResponse> _manda(http.BaseRequest Function() crea) async {
-    for (var volta = 0;; volta++) {
+    for (var volta = 0; ; volta++) {
       _chiave ??= await AccessoGoogle.chiave();
       final r = crea()..headers['Authorization'] = 'Bearer $_chiave';
       final s = await _c.send(r).timeout(const Duration(minutes: 5));
@@ -120,7 +132,11 @@ class Drive implements Nuvola, CasellaCoppia {
 
   /// L'email dell'account Google a cui appartiene lo spazio.
   Future<String> account() async {
-    final j = jsonDecode(await (await _manda(() => http.Request('GET', Uri.parse('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)')))).stream.bytesToString()) as Map;
+    final j = jsonDecode(
+      await (await _manda(
+        () => http.Request('GET', Uri.parse('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)')),
+      )).stream.bytesToString(),
+    ) as Map;
     return '${(j['user'] as Map?)?['emailAddress'] ?? ''}';
   }
 
@@ -129,13 +145,15 @@ class Drive implements Nuvola, CasellaCoppia {
     final out = <FileNuvola>[];
     String? pagina;
     do {
-      final u = Uri.parse(_api).replace(queryParameters: {
-        'spaces': 'appDataFolder',
-        'pageSize': '1000',
-        'orderBy': 'modifiedTime desc',
-        'fields': 'nextPageToken,files(id,name,modifiedTime)',
-        'pageToken': ?pagina,
-      });
+      final u = Uri.parse(_api).replace(
+        queryParameters: {
+          'spaces': 'appDataFolder',
+          'pageSize': '1000',
+          'orderBy': 'modifiedTime desc',
+          'fields': 'nextPageToken,files(id,name,modifiedTime)',
+          'pageToken': ?pagina,
+        },
+      );
       final j = jsonDecode(await (await _manda(() => http.Request('GET', u))).stream.bytesToString()) as Map;
       for (final f in j['files'] as List) {
         out.add(FileNuvola(f['id'] as String, f['name'] as String, DateTime.parse(f['modifiedTime'] as String)));
@@ -159,14 +177,17 @@ class Drive implements Nuvola, CasellaCoppia {
   Future<void> carica(String nome, File f, {FileNuvola? esistente}) async {
     final peso = await f.length();
     final u = Uri.parse(
-        esistente == null ? '$_invio?uploadType=resumable' : '$_invio/${esistente.id}?uploadType=resumable');
-    final inizio = await _manda(() => http.Request(esistente == null ? 'POST' : 'PATCH', u)
-      ..headers['Content-Type'] = 'application/json; charset=UTF-8'
-      ..headers['X-Upload-Content-Length'] = '$peso'
-      ..body = jsonEncode({
-        'name': nome,
-        if (esistente == null) 'parents': ['appDataFolder'],
-      }));
+      esistente == null ? '$_invio?uploadType=resumable' : '$_invio/${esistente.id}?uploadType=resumable',
+    );
+    final inizio = await _manda(
+      () => http.Request(esistente == null ? 'POST' : 'PATCH', u)
+        ..headers['Content-Type'] = 'application/json; charset=UTF-8'
+        ..headers['X-Upload-Content-Length'] = '$peso'
+        ..body = jsonEncode({
+          'name': nome,
+          if (esistente == null) 'parents': ['appDataFolder'],
+        }),
+    );
     final dove = inizio.headers['location'];
     if (dove == null) throw const HttpException('Drive: invio non iniziato');
     final s = await _manda(() {
@@ -187,13 +208,15 @@ class Drive implements Nuvola, CasellaCoppia {
     final out = <FileCoppia>[];
     String? pagina;
     do {
-      final u = Uri.parse(_api).replace(queryParameters: {
-        'spaces': 'appDataFolder',
-        'pageSize': '1000',
-        'q': "name contains 'presenza-' or name contains 'coppia-'",
-        'fields': 'nextPageToken,files(id,name,modifiedTime)',
-        'pageToken': ?pagina,
-      });
+      final u = Uri.parse(_api).replace(
+        queryParameters: {
+          'spaces': 'appDataFolder',
+          'pageSize': '1000',
+          'q': "name contains 'presenza-' or name contains 'coppia-'",
+          'fields': 'nextPageToken,files(id,name,modifiedTime)',
+          'pageToken': ?pagina,
+        },
+      );
       final j = jsonDecode(await (await _manda(() => http.Request('GET', u))).stream.bytesToString()) as Map;
       for (final f in j['files'] as List) {
         final nome = f['name'] as String;
