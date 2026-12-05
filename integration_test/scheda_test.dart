@@ -2,8 +2,10 @@
 // dell'officina compilata, il modulo dei campi, la scheda nell'elenco della cartella e il PDF.
 // «FOTO nome» nel registro = il workflow fotografa lo schermo in quel momento.
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path_provider/path_provider.dart';
@@ -34,21 +36,30 @@ void main() {
     }
   }
 
+  // la foto la fa la prova stessa (le stampe non arrivano al registro del telefono): PNG nei documenti dell'app
   Future<void> foto(WidgetTester t, String nome) async {
     FocusManager.instance.primaryFocus?.unfocus();
     await fermo(t, 1200);
+    final vista = t.binding.renderViews.first;
+    final strato = vista.debugLayer! as OffsetLayer;
+    await t.runAsync(() async {
+      final img = await strato.toImage(vista.paintBounds, pixelRatio: vista.flutterView.devicePixelRatio);
+      final dati = await img.toByteData(format: ui.ImageByteFormat.png);
+      final dir = await getApplicationDocumentsDirectory();
+      await File('${dir.path}/foto-$nome.png').writeAsBytes(dati!.buffer.asUint8List());
+    });
     // ignore: avoid_print
     print('FOTO $nome');
-    await fermo(t, 3000);
   }
 
   testWidgets('scheda lavori', (t) async {
+    final gestore = FlutterError.onError;
     app.main();
     await aspetta(t, find.text('Inizia'), secondi: 60);
+    FlutterError.onError = gestore; // l'app mette il suo: gli errori veri devono arrivare alla prova
     await t.tap(find.text('Inizia'));
     await aspetta(t, find.text('Di cosa ti occupi?'));
     await foto(t, '1-settore');
-    await t.scrollUntilVisible(find.text('Officina e autoricambi'), 100, scrollable: find.byType(Scrollable).last);
     await t.tap(find.text('Officina e autoricambi'));
     await fermo(t);
     expect(impostazioni.settore, 'auto');
@@ -68,7 +79,8 @@ void main() {
     await t.testTextInput.receiveAction(TextInputAction.done);
     FocusManager.instance.primaryFocus?.unfocus();
     await foto(t, '2-testata');
-    await t.scrollUntilVisible(find.text('Aggiungi una riga'), 200, scrollable: find.byType(Scrollable).first);
+    await t.ensureVisible(find.text('Aggiungi una riga'));
+    await fermo(t, 400);
     await t.tap(find.text('Aggiungi una riga'));
     await fermo(t);
     await t.enterText(find.widgetWithText(TextField, 'Descrizione').last, 'Olio motore 5W30');
@@ -78,17 +90,23 @@ void main() {
     await fermo(t);
     expect(find.text('53,00 €'), findsWidgets);
     await foto(t, '3-righe');
-    await t.scrollUntilVisible(find.text('Crea il conto'), 200, scrollable: find.byType(Scrollable).first);
     await foto(t, '4-totale');
+    await t.ensureVisible(find.text('Crea il conto'));
+    await fermo(t, 400);
     await t.tap(find.text('Crea il conto'));
     await fermo(t);
     await foto(t, '5-conto-creato');
+    await t.ensureVisible(find.text('Manda al cliente'));
+    await fermo(t, 400);
     await t.tap(find.text('Manda al cliente'));
     await fermo(t);
     await foto(t, '6-manda');
+    await t.ensureVisible(find.text('Salva il PDF nella cartella del cliente'));
+    await fermo(t, 400);
     await t.tap(find.text('Salva il PDF nella cartella del cliente'));
     await fermo(t, 1500);
-    await t.scrollUntilVisible(find.text('Campi'), -200, scrollable: find.byType(Scrollable).first);
+    await t.ensureVisible(find.text('Campi'));
+    await fermo(t, 400);
     await t.tap(find.text('Campi'));
     await fermo(t);
     await foto(t, '7-campi');
