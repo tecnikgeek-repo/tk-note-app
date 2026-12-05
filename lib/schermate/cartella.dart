@@ -8,6 +8,7 @@ import '../dati/modelli.dart';
 import '../tema.dart';
 import 'campo_collegamenti.dart';
 import 'comuni.dart';
+import 'contatta.dart';
 import 'coppia.dart';
 import 'modifica_foglio.dart';
 import 'scheda.dart';
@@ -138,8 +139,8 @@ class SchermataCartella extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(vertical: 4),
                         child: Column(children: [
                           if (c.telefono.isNotEmpty)
-                            _Contatto(Icons.call_rounded, c.telefono, 'Chiama',
-                                () => apriUri(context, Uri(scheme: 'tel', path: c.telefono.replaceAll(RegExp(r'[^\d+]'), '')), 'il telefono')),
+                            _Contatto(Icons.call_rounded, c.telefono, 'Chiama, WhatsApp o SMS',
+                                () => contatta(context, c.telefono)),
                           if (c.email.isNotEmpty)
                             _Contatto(Icons.mail_rounded, c.email, 'Scrivi',
                                 () => apriUri(context, Uri(scheme: 'mailto', path: c.email), 'la posta')),

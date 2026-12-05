@@ -6,6 +6,8 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'coppia_nuvola.dart';
+
 enum Ordine {
   modifica('Ultima modifica'),
   creazione('Data di creazione'),
@@ -17,7 +19,7 @@ enum Ordine {
   final String etichetta;
 }
 
-class Impostazioni {
+class Impostazioni implements MemoriaCoppia {
   Impostazioni._(this._p, this._sicuro);
 
   final SharedPreferences _p;
@@ -29,6 +31,12 @@ class Impostazioni {
     i._pin = await i._sicuro.read(key: 'pin') ?? '';
     return i;
   }
+
+  // appunti della coppia con tk-clienti (presenze, messaggi già fatti, ultimo mandato e ricevuto)
+  @override
+  String coppiaLeggi(String chiave) => _p.getString(chiave) ?? '';
+  @override
+  Future<void> coppiaScrivi(String chiave, String valore) => _p.setString(chiave, valore);
 
   bool get haPin => _pin.isNotEmpty;
   bool get biometria => _p.getBool('biometria') ?? false;

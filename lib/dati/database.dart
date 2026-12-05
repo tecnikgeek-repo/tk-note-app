@@ -7,9 +7,10 @@ Future<Database> apriDatabase({String? percorso, DatabaseFactory? fabbrica}) =>
     (fabbrica ?? databaseFactory).openDatabase(
       percorso ?? nomeDatabase,
       options: OpenDatabaseOptions(
-        version: 2,
+        version: 3,
         onUpgrade: (db, da, _) async {
           if (da < 2) await _versione2(db);
+          if (da < 3) await _versione3(db);
         },
         onCreate: (db, _) async {
           await db.execute('''CREATE TABLE cartelle (
@@ -26,6 +27,7 @@ Future<Database> apriDatabase({String? percorso, DatabaseFactory? fabbrica}) =>
             id INTEGER PRIMARY KEY AUTOINCREMENT, cartella INTEGER NOT NULL, nome TEXT NOT NULL, file TEXT NOT NULL,
             dimensione INTEGER NOT NULL, creata INTEGER NOT NULL, cestinata INTEGER NOT NULL)''');
           await _versione2(db);
+          await _versione3(db);
         },
       ),
     );
@@ -40,4 +42,9 @@ Future<void> _versione2(Database db) async {
     await db.execute("ALTER TABLE documenti ADD COLUMN $c TEXT NOT NULL DEFAULT ''");
   }
   await db.execute('CREATE TABLE eliminati (uid TEXT PRIMARY KEY, quando INTEGER NOT NULL)');
+}
+
+/// Coppia con tk-clienti: l'uid del cliente legato alla cartella.
+Future<void> _versione3(Database db) async {
+  await db.execute("ALTER TABLE cartelle ADD COLUMN rif_clienti TEXT NOT NULL DEFAULT ''");
 }

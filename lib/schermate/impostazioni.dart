@@ -8,11 +8,13 @@ import 'package:share_plus/share_plus.dart';
 
 import '../app.dart';
 import '../dati/archivio.dart';
+import '../dati/coppia.dart';
 import '../dati/drive.dart';
 import '../dati/formati.dart';
 import '../dati/modelli.dart';
 import '../tema.dart';
 import 'comuni.dart';
+import 'coppia.dart';
 import 'sicurezza.dart';
 import '../dati/scheda.dart';
 import 'scheda.dart';
@@ -137,6 +139,8 @@ class _SchermataImpostazioniState extends State<SchermataImpostazioni> {
     try {
       regista.cambia(null);
       if (s == 'cancella') await sincronizzatoreDrive(await getTemporaryDirectory()).svuota();
+      final coppia = await coppiaNuvola();
+      await (s == 'cancella' ? coppia.svuota() : coppia.togliPresenza());
       await AccessoGoogle.scollega();
       await impostazioni.impostaDrive(false);
       await impostazioni.impostaUltimaSync(0);
@@ -273,6 +277,7 @@ class _SchermataImpostazioniState extends State<SchermataImpostazioni> {
                   ],
                 ]),
                 _sezione('Google Drive', _drive()),
+                if (Coppia.possibile) _sezione('In coppia con tk-clienti', [const VociInCoppia()]),
                 _sezione('Copia di sicurezza', [
                   _voce(Icons.backup_rounded, 'Crea una copia',
                       'Un file con tutto: note, cartelle e documenti. Chi ha il file può leggerlo, anche le note protette.', _copia),
