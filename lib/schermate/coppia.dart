@@ -101,15 +101,10 @@ class PulsantePreventivo extends StatelessWidget {
         );
 }
 
-/// Impostazioni: dov'è tk-clienti, l'ultimo messaggio mandato e ricevuto, «Scaricala» se manca.
-class VociInCoppia extends StatelessWidget {
-  const VociInCoppia({super.key});
-
-  Widget _riga(IconData i, String titolo, String sotto) => ListTile(
-        leading: Icon(i, color: accento),
-        title: Text(titolo, style: const TextStyle(fontWeight: FontWeight.w700)),
-        subtitle: Text(sotto, style: const TextStyle(color: grigio500, fontSize: 12.5)),
-      );
+/// Impostazioni: dov'è tk-clienti, l'ultimo messaggio mandato e ricevuto, «Scaricala» se manca
+/// (la stessa card di tk-clienti e dei due programmi per computer).
+class CardInCoppia extends StatelessWidget {
+  const CardInCoppia({super.key});
 
   @override
   Widget build(BuildContext context) => FutureBuilder<bool>(
@@ -120,29 +115,33 @@ class VociInCoppia extends StatelessWidget {
           final altrove = impostazioni.drive ? CoppiaNuvola.presenze(impostazioni, ora: ora) : <Presenza>[];
           final mandato = ricordoCoppia(impostazioni, 'coppia_mandato');
           final ricevuto = ricordoCoppia(impostazioni, 'coppia_ricevuto');
-          return Column(children: [
-            _riga(
-                Icons.handshake_rounded,
-                qui ? 'tk-clienti è su questo telefono' : 'tk-clienti non è su questo telefono',
-                [
-                  if (impostazioni.drive)
-                    altrove.isEmpty ? 'Altri dispositivi: nessuno' : 'Altri dispositivi: ${descriviPresenze(altrove, ora)}'
-                  else
-                    'Collega Google Drive con la stessa email anche in tk-clienti: così si trovano pure su dispositivi diversi.',
-                ].join('\n')),
-            if (mandato != null) _riga(Icons.call_made_rounded, 'Ultimo mandato', '${mandato.$1}, ${dataOra(mandato.$2)}'),
-            if (ricevuto != null)
-              _riga(Icons.call_received_rounded, 'Ultimo ricevuto', '${ricevuto.$1}, ${dataOra(ricevuto.$2)}'),
-            if (!qui && altrove.isEmpty)
-              ListTile(
-                leading: const Icon(Icons.download_rounded, color: accento),
-                title: const Text('Scarica tk-clienti', style: TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: const Text('L\'app dei preventivi: il PDF finisce da solo nella cartella del cliente',
-                    style: TextStyle(color: grigio500, fontSize: 12.5)),
-                trailing: const Icon(Icons.chevron_right_rounded, color: grigio300),
-                onTap: Coppia.store,
-              ),
-          ]);
+          const grigio = TextStyle(color: grigio500, fontSize: 12.5, fontWeight: FontWeight.w600);
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: CardTk(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const TitoloCard('In coppia con tk-clienti', icona: Icons.swap_horiz_rounded),
+                const Text('Il PDF del preventivo arriva da tk-clienti nella cartella del cliente e diventa un conto da incassare.',
+                    style: grigio),
+                const SizedBox(height: 8),
+                InfoRiga('Su questo telefono', qui ? 'installata' : 'non installata'),
+                if (impostazioni.drive)
+                  InfoRiga('Altri dispositivi', altrove.isEmpty ? 'nessuno' : descriviPresenze(altrove, ora)),
+                if (mandato != null) InfoRiga('Ultimo mandato', '${mandato.$1}, ${dataOra(mandato.$2)}'),
+                if (ricevuto != null) InfoRiga('Ultimo ricevuto', '${ricevuto.$1}, ${dataOra(ricevuto.$2)}'),
+                if (!impostazioni.drive) ...[
+                  const SizedBox(height: 6),
+                  const Text(
+                      'Collega Google Drive con la stessa email anche in tk-clienti: così si trovano pure su dispositivi diversi.',
+                      style: grigio),
+                ],
+                if (!qui && altrove.isEmpty) ...[
+                  const SizedBox(height: 10),
+                  BottoneTk(testo: 'Scaricala', icona: Icons.download_rounded, onTap: Coppia.store),
+                ],
+              ]),
+            ),
+          );
         },
       );
 }

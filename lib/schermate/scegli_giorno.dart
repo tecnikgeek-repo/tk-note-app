@@ -119,7 +119,9 @@ class _FinestraGiornoState extends State<_FinestraGiorno> {
                 ),
               ),
               const SizedBox(height: 6),
-              CalendarDatePicker(
+              Theme(
+                data: temaCalendario(context),
+                child: CalendarDatePicker(
                 key: ValueKey(_giorno),
                 initialDate: _giorno,
                 firstDate: widget.primo,
@@ -129,7 +131,7 @@ class _FinestraGiornoState extends State<_FinestraGiorno> {
                   _errore = null;
                   _campo.text = _testo(d);
                 }),
-              ),
+              )),
               Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                 TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annulla')),
                 const SizedBox(width: 8),
