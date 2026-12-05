@@ -43,7 +43,7 @@ jobs:
           script: |
             mkdir -p esito
             timeout 1500 flutter test integration_test/scheda_test.dart -d emulator-5554 > esito/prova.txt 2>&1 || true
-            for f in $(adb shell run-as it.pietrodefilippis.tknote ls app_flutter | tr -d '' | grep -E '^foto-|\.pdf$'); do adb exec-out run-as it.pietrodefilippis.tknote cat "app_flutter/$f" > "esito/$f"; done || true
+            for f in $(adb shell run-as it.pietrodefilippis.tknote ls app_flutter | grep -oE 'foto-[a-z0-9-]+[.]png|[a-z-]+[.]pdf'); do adb exec-out run-as it.pietrodefilippis.tknote cat "app_flutter/$f" > "esito/$f"; done || true
             pdftoppm -png -r 70 esito/prova-scheda.pdf esito/pdf || true
             ls -la esito
       - uses: actions/upload-artifact@v4
