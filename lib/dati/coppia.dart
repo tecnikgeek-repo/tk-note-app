@@ -90,6 +90,7 @@ Future<Cartella> cartellaDelCliente(Archivio a, ClienteCoppia c) async {
   if (trovata == null) {
     return a.salvaCartella(
       Cartella(
+        uid: _uidDa(a, c.uid),
         nome: c.nome.isEmpty ? 'Cliente' : c.nome,
         cliente: true,
         telefono: c.telefono,
@@ -100,6 +101,33 @@ Future<Cartella> cartellaDelCliente(Archivio a, ClienteCoppia c) async {
     );
   }
   return _completaCartella(a, trovata, c);
+}
+
+/// Il codice della cartella nuova = quello del cliente di tk-clienti: se due dispositivi ricevono lo stesso cliente
+/// insieme, creano la stessa cartella e la sincronizzazione la fonde (prima nascevano due cartelle uguali).
+String _uidDa(Archivio a, String uid) =>
+    uid.isEmpty || a.tutteCartelle.any((x) => x.uid == uid) || a.eliminati.containsKey(uid) ? '' : uid;
+
+/// I doppioni nati prima della 1.10.7, quando due dispositivi ricevevano lo stesso cliente da tk-clienti insieme:
+/// delle cartelle legate allo stesso cliente resta quella col codice del cliente, poi quella con dentro qualcosa,
+/// poi il codice più piccolo (la stessa scelta su tutti i dispositivi); le altre si tolgono, solo se vuote.
+Future<void> unisciDoppioniCoppia(Archivio a) async {
+  bool vuota(Cartella c) =>
+      a.tutteNote.every((n) => n.cartella != c.id) &&
+      a.documentiIn(c.id).isEmpty &&
+      a.tutteCartelle.every((x) => x.padre != c.id);
+  final gruppi = <String, List<Cartella>>{};
+  for (final c in a.tutteCartelle) {
+    if (c.cliente && c.cestinata == 0 && c.rifClienti.isNotEmpty) (gruppi[c.rifClienti] ??= []).add(c);
+  }
+  for (final e in gruppi.entries) {
+    if (e.value.length < 2) continue;
+    String chiave(Cartella c) => '${c.uid == e.key ? 0 : 1}${vuota(c) ? 1 : 0}${c.uid}';
+    final l = e.value..sort((x, y) => chiave(x).compareTo(chiave(y)));
+    for (final c in l.skip(1)) {
+      if (vuota(c)) await a.elimina(c);
+    }
+  }
 }
 
 /// La cartella del cliente se c'è già (stesse regole di [cartellaDelCliente]), senza crearla.

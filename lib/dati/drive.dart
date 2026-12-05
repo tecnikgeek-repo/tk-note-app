@@ -52,6 +52,7 @@ Future<void> sincronizzaDrive() async {
   await seguiCartella();
   final s = sincronizzatoreDrive(await getTemporaryDirectory());
   await s.esegui();
+  await unisciDoppioniCoppia(archivio);
   await (await coppiaNuvola(s.nuvola as Drive)).giro(
     (m) => arrivoDaNuvola(archivio, impostazioni, m, colore: impostazioni.coloreNuove),
     rubrica: rubricaTkNote(archivio),
