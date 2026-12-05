@@ -27,12 +27,19 @@ void main() {
     throw 'non trovato: $f';
   }
 
+  // niente attesa dello schermo fermo: col cursore che lampeggia non si ferma mai e la prova resta appesa
+  Future<void> fermo(WidgetTester t, [int ms = 800]) async {
+    for (var i = 0; i < ms ~/ 100; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+  }
+
   Future<void> foto(WidgetTester t, String nome) async {
-    await t.pumpAndSettle(const Duration(milliseconds: 300));
+    FocusManager.instance.primaryFocus?.unfocus();
+    await fermo(t, 1200);
     // ignore: avoid_print
     print('FOTO $nome');
-    await Future<void>.delayed(const Duration(seconds: 3));
-    await t.pump();
+    await fermo(t, 3000);
   }
 
   testWidgets('scheda lavori', (t) async {
@@ -43,7 +50,7 @@ void main() {
     await foto(t, '1-settore');
     await t.scrollUntilVisible(find.text('Officina e autoricambi'), 100, scrollable: find.byType(Scrollable).last);
     await t.tap(find.text('Officina e autoricambi'));
-    await t.pumpAndSettle();
+    await fermo(t);
     expect(impostazioni.settore, 'auto');
 
     final c = await archivio.salvaCartella(
@@ -63,32 +70,32 @@ void main() {
     await foto(t, '2-testata');
     await t.scrollUntilVisible(find.text('Aggiungi una riga'), 200, scrollable: find.byType(Scrollable).first);
     await t.tap(find.text('Aggiungi una riga'));
-    await t.pumpAndSettle();
+    await fermo(t);
     await t.enterText(find.widgetWithText(TextField, 'Descrizione').last, 'Olio motore 5W30');
     await t.enterText(find.widgetWithText(TextField, 'Quantità').last, '4,5');
     await t.enterText(find.widgetWithText(TextField, 'Prezzo €').last, '9');
     FocusManager.instance.primaryFocus?.unfocus();
-    await t.pumpAndSettle();
+    await fermo(t);
     expect(find.text('53,00 €'), findsWidgets);
     await foto(t, '3-righe');
     await t.scrollUntilVisible(find.text('Crea il conto'), 200, scrollable: find.byType(Scrollable).first);
     await foto(t, '4-totale');
     await t.tap(find.text('Crea il conto'));
-    await t.pumpAndSettle();
+    await fermo(t);
     await foto(t, '5-conto-creato');
     await t.tap(find.text('Manda al cliente'));
-    await t.pumpAndSettle();
+    await fermo(t);
     await foto(t, '6-manda');
     await t.tap(find.text('Salva il PDF nella cartella del cliente'));
-    await t.pumpAndSettle(const Duration(seconds: 1));
+    await fermo(t, 1500);
     await t.scrollUntilVisible(find.text('Campi'), -200, scrollable: find.byType(Scrollable).first);
     await t.tap(find.text('Campi'));
-    await t.pumpAndSettle();
+    await fermo(t);
     await foto(t, '7-campi');
     await t.pageBack();
-    await t.pumpAndSettle();
+    await fermo(t);
     await t.pageBack();
-    await t.pumpAndSettle(const Duration(seconds: 2));
+    await fermo(t, 2500);
 
     final note = archivio.noteIn(c.id);
     final scheda = note.firstWhere((n) => n.scheda);
@@ -105,7 +112,7 @@ void main() {
     await File('${dir.path}/prova-scheda.pdf').writeAsBytes(pdf);
 
     await vai(t.element(find.byType(Scaffold).first), SchermataCartella(c.id));
-    await t.pumpAndSettle(const Duration(seconds: 1));
+    await fermo(t, 1500);
     await foto(t, '8-cartella');
 
     // un altro settore: in edilizia niente targa né km

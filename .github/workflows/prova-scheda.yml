@@ -42,7 +42,12 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           script: |
             mkdir -p esito
-            flutter test integration_test/scheda_test.dart -d emulator-5554 2>&1 | while IFS= read -r l; do echo "$l"; echo "$l" >> esito/prova.txt; case "$l" in *"FOTO "*) n=$(echo "$l" | sed 's/.*FOTO //' | tr -dc 'a-z0-9-'); adb exec-out screencap -p > "esito/$n.png" || true;; esac; done
+            # le «FOTO nome» arrivano subito nel registro del telefono (l'uscita di flutter test arriva solo alla fine)
+            adb logcat -c
+            (adb logcat -v raw -s flutter:I | while IFS= read -r l; do case "$l" in *"FOTO "*) n=$(echo "$l" | sed 's/.*FOTO //' | tr -dc 'a-z0-9-'); adb exec-out screencap -p > "esito/$n.png"; echo "foto $n";; esac; done) &
+            timeout 1500 flutter test integration_test/scheda_test.dart -d emulator-5554 > esito/prova.txt 2>&1 || true
+            sleep 3
+            adb logcat -d -v raw -s flutter:I > esito/registro.txt || true
             adb exec-out run-as it.pietrodefilippis.tknote cat app_flutter/prova-scheda.pdf > esito/prova-scheda.pdf || true
             pdftoppm -png -r 70 esito/prova-scheda.pdf esito/pdf || true
       - uses: actions/upload-artifact@v4
