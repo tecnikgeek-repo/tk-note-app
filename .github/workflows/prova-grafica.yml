@@ -1,0 +1,67 @@
+name: Prova grafica
+
+# Prova vera della scheda lavori su un telefono Android finto: a ogni «FOTO nome» della prova si fotografa lo schermo.
+# Solo sul ramo prova-scheda o a mano: non pubblica niente.
+
+on:
+  push:
+    branches: [prova-grafica]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prova:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: '3.47.9'
+          channel: stable
+          cache: true
+      - name: KVM per l'emulatore
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo apt-get install -y poppler-utils >/dev/null
+      - run: flutter pub get
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: |
+            mkdir -p esito
+            timeout 1500 flutter test integration_test/grafica_test.dart -d emulator-5554 > esito/prova.txt 2>&1 || true
+            python3 - <<'PY'
+            import base64, collections
+            pezzi = collections.OrderedDict(); pdf = []
+            for l in open('esito/prova.txt', encoding='utf-8', errors='ignore'):
+                l = l.strip()
+                if l.startswith('IMG '):
+                    _, nome, dati = l.split(' ', 2); pezzi.setdefault(nome, []).append(dati)
+                elif l.startswith('PDF '):
+                    pdf.append(l[4:])
+            for nome, p in pezzi.items():
+                open(f'esito/{nome}.png', 'wb').write(base64.b64decode(''.join(p)))
+            if pdf:
+                open('esito/prova-scheda.pdf', 'wb').write(base64.b64decode(''.join(pdf)))
+            PY
+            pdftoppm -png -r 70 esito/prova-scheda.pdf esito/pdf || true
+            ls -la esito
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: esito-grafica
+          path: esito/
+          retention-days: 7
