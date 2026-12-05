@@ -450,68 +450,71 @@ class _PannelloSchedaState extends State<PannelloScheda> {
 
   Widget _cartaRiga(_Riga r) {
     InputDecoration dec(String l, {String? errore}) => InputDecoration(labelText: l, isDense: true, errorText: errore);
+    Widget campo(int k) => TextField(
+          controller: r.testi[k],
+          maxLines: null,
+          textCapitalization: s.colonne[k].toLowerCase() == 'codice' ? TextCapitalization.characters : TextCapitalization.sentences,
+          onChanged: (t) {
+            while (r.r.testi.length < s.colonne.length) {
+              r.r.testi.add('');
+            }
+            r.r.testi[k] = t;
+            widget.cambiato();
+          },
+          decoration: dec(s.colonne[k]),
+        );
+    // tutta la larghezza della carta per i campi: sui telefoni stretti il prezzo non si taglia
     return CardTk(
-      padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            for (var k = 0; k < s.colonne.length; k++) ...[
-              if (k > 0) const SizedBox(height: 8),
-              TextField(
-                controller: r.testi[k],
-                maxLines: null,
-                textCapitalization: s.colonne[k].toLowerCase() == 'codice' ? TextCapitalization.characters : TextCapitalization.sentences,
-                onChanged: (t) {
-                  while (r.r.testi.length < s.colonne.length) {
-                    r.r.testi.add('');
-                  }
-                  r.r.testi[k] = t;
-                  widget.cambiato();
-                },
-                decoration: dec(s.colonne[k]),
-              ),
-            ],
-            const SizedBox(height: 8),
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              SizedBox(
-                width: 84,
-                child: TextField(
-                  controller: r.quantita,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  onChanged: (t) {
-                    r.r.quantita = t.trim().isEmpty ? '1' : t.trim();
-                    _cambiato();
-                  },
-                  decoration: dec(s.nomeQuantita),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  controller: r.prezzo,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  onChanged: (t) {
-                    final v = t.trim().isEmpty ? 0 : centesimiDa(t);
-                    r.errore = v == null ? 'Solo il prezzo, es. 12,50' : null;
-                    if (v != null) r.r.prezzo = v;
-                    _cambiato();
-                  },
-                  decoration: dec('Prezzo €', errore: r.errore),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Text(euro(r.r.importo), style: const TextStyle(color: navy, fontWeight: FontWeight.w800)),
-              ),
-            ]),
-          ]),
-        ),
-        IconButton(
-          tooltip: 'Togli la riga',
-          onPressed: () => _togliRiga(r),
-          icon: const Icon(Icons.close_rounded, color: grigio400, size: 20),
-        ),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: campo(0)),
+          IconButton(
+            tooltip: 'Togli la riga',
+            onPressed: () => _togliRiga(r),
+            icon: const Icon(Icons.close_rounded, color: grigio400, size: 20),
+          ),
+        ]),
+        for (var k = 1; k < s.colonne.length; k++) ...[
+          const SizedBox(height: 8),
+          campo(k),
+        ],
+        const SizedBox(height: 8),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            flex: 2,
+            child: TextField(
+              controller: r.quantita,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              onChanged: (t) {
+                r.r.quantita = t.trim().isEmpty ? '1' : t.trim();
+                _cambiato();
+              },
+              decoration: dec(s.nomeQuantita),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 3,
+            child: TextField(
+              controller: r.prezzo,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              onChanged: (t) {
+                final v = t.trim().isEmpty ? 0 : centesimiDa(t);
+                r.errore = v == null ? 'Solo il prezzo, es. 12,50' : null;
+                if (v != null) r.r.prezzo = v;
+                _cambiato();
+              },
+              decoration: dec('Prezzo €', errore: r.errore),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 6),
+        Row(children: [
+          const Spacer(),
+          const Text('IMPORTO  ', style: TextStyle(color: grigio500, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: .6)),
+          Text(euro(r.r.importo), style: const TextStyle(color: navy, fontSize: 15, fontWeight: FontWeight.w800)),
+        ]),
       ]),
     );
   }

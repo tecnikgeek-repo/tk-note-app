@@ -94,6 +94,7 @@ void main() {
     FocusManager.instance.primaryFocus?.unfocus();
     await fermo(t);
     expect(find.text('53,00 €'), findsWidgets);
+    expect(find.text('40,50 €'), findsWidgets);
     await foto(t, '3-righe');
     await foto(t, '4-totale');
     await t.ensureVisible(find.text('Crea il conto'));
@@ -137,7 +138,8 @@ void main() {
       print('PDF ${p64.substring(i, i + 900 > p64.length ? p64.length : i + 900)}');
     }
 
-    await vai(t.element(find.byType(Scaffold).first), SchermataCartella(c.id));
+    // ignore: unawaited_futures
+    vai(t.element(find.byType(Scaffold).first), SchermataCartella(c.id)); // finisce solo quando si chiude
     await fermo(t, 1500);
     await foto(t, '8-cartella');
 
