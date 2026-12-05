@@ -139,7 +139,7 @@ class SchermataCartella extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(vertical: 4),
                         child: Column(children: [
                           if (c.telefono.isNotEmpty)
-                            _Contatto(Icons.call_rounded, c.telefono, 'Chiama, WhatsApp o SMS',
+                            _Contatto(Icons.call_rounded, c.telefono, 'Contatta',
                                 () => contatta(context, c.telefono)),
                           if (c.email.isNotEmpty)
                             _Contatto(Icons.mail_rounded, c.email, 'Scrivi',
