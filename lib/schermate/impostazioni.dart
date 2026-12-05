@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 import '../app.dart';
 import '../dati/archivio.dart';
 import '../dati/coppia.dart';
+import '../dati/coppia_nuvola.dart';
 import '../dati/drive.dart';
 import '../dati/formati.dart';
 import '../dati/modelli.dart';
@@ -94,60 +95,77 @@ class _SchermataImpostazioniState extends State<SchermataImpostazioni> {
     }
   }
 
+  /// Finestra «Fatto» / «Non riuscito», come in tk-clienti.
+  Future<void> _finestra(bool ok, String testo) => showDialog<void>(
+        context: context,
+        builder: (d) => AlertDialog(
+          icon: Icon(ok ? Icons.check_circle_rounded : Icons.error_rounded, color: ok ? verde : rosso, size: 40),
+          title: Text(ok ? 'Fatto' : 'Non riuscito'),
+          content: Text(testo),
+          actions: [FilledButton(onPressed: () => Navigator.pop(d), child: const Text('OK'))],
+        ),
+      );
+
   Future<void> _collegaDrive() async {
     if (impostazioni.haPin && !await chiediPin(context, 'Collega Google Drive')) return;
     if (!mounted) return;
     final si = await conferma(
         context,
         'Collegare Google Drive?',
-        'Note, cartelle e documenti vengono salvati nello spazio riservato a tk-note del tuo Google Drive e restano uguali su '
-            'tutti i telefoni collegati allo stesso account. tk-note non vede gli altri tuoi file.\n\n'
-            'Anche il testo delle note protette viene salvato lì. Il PIN resta su questo telefono: se colleghi altri telefoni, '
-            'imposta un PIN anche su quelli.',
+        'Note, liste, cartelle e documenti vengono salvati nello spazio riservato alle app del tuo Google Drive '
+            'e restano uguali su tutti i telefoni e i computer collegati allo stesso account. tk-note non vede gli altri '
+            'tuoi file.\n\nAnche il testo delle note protette viene salvato lì. Il PIN resta su questo telefono: se colleghi '
+            'altri telefoni, imposta un PIN anche su quelli.',
         si: 'Collega');
     if (!si || !mounted) return;
     setState(() => _occupata = true);
     try {
       if (!await AccessoGoogle.collega()) return;
+      final email = impostazioni.driveAccount;
       await impostazioni.impostaDrive(true);
       regista.cambia(sincronizzaDrive);
-      regista.subito().ignore();
+      await regista.subito();
+      if (mounted) {
+        final ok = regista.esito == 'Tutto OK';
+        await _finestra(
+            ok,
+            ok
+                ? 'Google Drive collegato: i dati sono al sicuro e arrivano anche sugli altri dispositivi con $email.'
+                : regista.esito);
+      }
     } catch (e) {
-      if (mounted) avviso(context, fraseErrore('Non sono riuscito a collegare Google Drive.', e));
+      if (mounted) await _finestra(false, fraseErrore('Non sono riuscito a collegare Google Drive.', e));
     } finally {
       if (mounted) setState(() => _occupata = false);
     }
   }
 
-  Future<void> _scollegaDrive() async {
-    final s = await scegli<String>(context, 'Scollega Google Drive', const [
-      ('tieni', Icons.link_off_rounded, 'Scollega e lascia i dati su Drive'),
-      ('cancella', Icons.delete_forever_rounded, 'Scollega e cancella i dati su Drive'),
-    ]);
-    if (s == null || !mounted) return;
-    if (s == 'cancella' &&
-        !await conferma(context, 'Cancellare i dati su Drive?',
-            'Quello che c\'è su questo telefono resta. Gli altri telefoni collegati lo caricheranno di nuovo: scollega prima quelli.',
-            si: 'Cancella')) {
-      return;
-    }
+  Future<void> _scollegaDrive({required bool cancella}) async {
+    final ok = await conferma(
+        context,
+        cancella ? 'Cancellare i dati su Google Drive?' : 'Scollegare Google Drive?',
+        cancella
+            ? 'Quello che c\'è su questo telefono resta. Gli altri dispositivi collegati li caricheranno di nuovo: scollega prima quelli.'
+            : 'I dati restano su questo telefono e su Google Drive, ma non si sincronizzano più.',
+        si: cancella ? 'Cancella' : 'Scollega');
+    if (!ok || !mounted) return;
     if (regista.inCorso) {
-      if (mounted) avviso(context, 'Sto sincronizzando: riprova fra poco.');
+      avviso(context, 'Sto sincronizzando: riprova fra poco.');
       return;
     }
     setState(() => _occupata = true);
     try {
       regista.cambia(null);
-      if (s == 'cancella') await sincronizzatoreDrive(await getTemporaryDirectory()).svuota();
+      if (cancella) await sincronizzatoreDrive(await getTemporaryDirectory()).svuota();
       final coppia = await coppiaNuvola();
-      await (s == 'cancella' ? coppia.svuota() : coppia.togliPresenza());
+      await (cancella ? coppia.svuota() : coppia.togliPresenza());
       await AccessoGoogle.scollega();
       await impostazioni.impostaDrive(false);
       await impostazioni.impostaUltimaSync(0);
       if (mounted) avviso(context, 'Google Drive scollegato');
     } catch (e) {
       regista.cambia(sincronizzaDrive);
-      if (mounted) avviso(context, fraseErrore('Non sono riuscito a scollegare Google Drive.', e));
+      if (mounted) await _finestra(false, fraseErrore('Non sono riuscito a scollegare Google Drive.', e));
     } finally {
       if (mounted) setState(() => _occupata = false);
     }
@@ -168,14 +186,14 @@ class _SchermataImpostazioniState extends State<SchermataImpostazioni> {
           return _card('Google Drive', Icons.cloud_done_rounded, 'Note, liste, cartelle e documenti si sincronizzano da soli.', [
             if (impostazioni.driveAccount.isNotEmpty) InfoRiga('Account', impostazioni.driveAccount),
             InfoRiga('Stato', regista.inCorso ? 'Sto sincronizzando…' : (regista.esito.isEmpty ? '—' : regista.esito)),
-            InfoRiga('Ultima volta', impostazioni.ultimaSync > 0 ? dataOra(impostazioni.ultimaSync) : '—'),
+            InfoRiga('Ultima volta', impostazioni.ultimaSync > 0 ? dataOraCoppia(impostazioni.ultimaSync) : '—'),
             InfoRiga(
                 'Altri dispositivi',
                 altri < 0
                     ? '—'
                     : altri == 0
                         ? 'nessuno: collega gli altri con la stessa email'
-                        : '$altri${impostazioni.ultimoAltri > 0 ? ', ultimo invio ${dataOra(impostazioni.ultimoAltri)}' : ''}'),
+                        : '$altri${impostazioni.ultimoAltri > 0 ? ', ultimo invio ${dataOraCoppia(impostazioni.ultimoAltri)}' : ''}'),
             const SizedBox(height: 8),
             if (regista.esito.startsWith('Ricollega')) ...[
               BottoneTk(testo: 'Ricollega Google Drive', icona: Icons.login_rounded, onTap: occupato ? null : _collegaDrive),
@@ -184,7 +202,16 @@ class _SchermataImpostazioniState extends State<SchermataImpostazioni> {
             BottoneTk(testo: 'Sincronizza adesso', icona: Icons.sync_rounded, onTap: occupato ? null : () => regista.subito()),
             const SizedBox(height: 8),
             BottoneTk(
-                testo: 'Scollega Google Drive', icona: Icons.link_off_rounded, chiaro: true, onTap: occupato ? null : _scollegaDrive),
+                testo: 'Scollega Google Drive',
+                icona: Icons.link_off_rounded,
+                chiaro: true,
+                onTap: occupato ? null : () => _scollegaDrive(cancella: false)),
+            Center(
+              child: TextButton(
+                onPressed: occupato ? null : () => _scollegaDrive(cancella: true),
+                child: const Text('Scollega e cancella i dati su Google Drive', style: TextStyle(color: rosso)),
+              ),
+            ),
           ]);
         },
       );

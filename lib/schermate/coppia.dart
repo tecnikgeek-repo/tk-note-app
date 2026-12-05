@@ -13,7 +13,6 @@ import '../app.dart';
 import '../dati/coppia.dart';
 import '../dati/coppia_nuvola.dart';
 import '../dati/drive.dart';
-import '../dati/formati.dart';
 import '../dati/modelli.dart';
 import '../tema.dart';
 import 'cartella.dart';
@@ -113,35 +112,53 @@ class CardInCoppia extends StatelessWidget {
           final qui = s.data ?? false;
           final ora = DateTime.now().millisecondsSinceEpoch;
           final altrove = impostazioni.drive ? CoppiaNuvola.presenze(impostazioni, ora: ora) : <Presenza>[];
+          final accoppiate = qui || altrove.isNotEmpty;
           final mandato = ricordoCoppia(impostazioni, 'coppia_mandato');
           final ricevuto = ricordoCoppia(impostazioni, 'coppia_ricevuto');
           const grigio = TextStyle(color: grigio500, fontSize: 12.5, fontWeight: FontWeight.w600);
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: CardTk(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const TitoloCard('In coppia con tk-clienti', icona: Icons.swap_horiz_rounded),
-                const Text('Il PDF del preventivo arriva da tk-clienti nella cartella del cliente e diventa un conto da incassare.',
-                    style: grigio),
-                const SizedBox(height: 8),
-                InfoRiga('Su questo telefono', qui ? 'installata' : 'non installata'),
-                if (impostazioni.drive)
-                  InfoRiga('Altri dispositivi', altrove.isEmpty ? 'nessuno' : descriviPresenze(altrove, ora)),
-                if (mandato != null) InfoRiga('Ultimo mandato', '${mandato.$1}, ${dataOra(mandato.$2)}'),
-                if (ricevuto != null) InfoRiga('Ultimo ricevuto', '${ricevuto.$1}, ${dataOra(ricevuto.$2)}'),
-                if (!impostazioni.drive) ...[
-                  const SizedBox(height: 6),
-                  const Text(
-                      'Collega Google Drive con la stessa email anche in tk-clienti: così si trovano pure su dispositivi diversi.',
-                      style: grigio),
-                ],
-                if (!qui && altrove.isEmpty) ...[
-                  const SizedBox(height: 10),
-                  BottoneTk(testo: 'Scaricala', icona: Icons.download_rounded, onTap: Coppia.store),
-                ],
-              ]),
-            ),
+          final colore = accoppiate ? verde : grigio500;
+          final card = CardTk(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const TitoloCard('In coppia con tk-clienti', icona: Icons.swap_horiz_rounded),
+              const Text('Il PDF del preventivo arriva da tk-clienti nella cartella del cliente e diventa un conto da incassare.', style: grigio),
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(color: colore.withValues(alpha: .10), borderRadius: BorderRadius.circular(12)),
+                child: Row(children: [
+                  Icon(accoppiate ? Icons.check_circle_rounded : Icons.link_off_rounded, color: colore, size: 22),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(accoppiate ? 'Accoppiate' : 'Non ancora accoppiate',
+                        style: TextStyle(color: colore, fontSize: 15, fontWeight: FontWeight.w800)),
+                  ),
+                ]),
+              ),
+              const SizedBox(height: 8),
+              InfoRiga('Account', impostazioni.drive ? impostazioni.driveAccount : 'Google Drive non collegato'),
+              InfoRiga('Su questo telefono', qui ? 'installata' : 'non installata'),
+              InfoRiga(
+                  'Altri dispositivi',
+                  !impostazioni.drive
+                      ? '—'
+                      : altrove.isEmpty
+                          ? 'nessuno con questo account'
+                          : descriviPresenze(altrove, ora)),
+              if (mandato != null) InfoRiga('Ultimo mandato', '${mandato.$1}, ${dataOraCoppia(mandato.$2)}'),
+              if (ricevuto != null) InfoRiga('Ultimo ricevuto', '${ricevuto.$1}, ${dataOraCoppia(ricevuto.$2)}'),
+              const SizedBox(height: 6),
+              const Text(
+                  'Come si accoppiano: sullo stesso telefono basta averle tutte e due; su dispositivi diversi collega '
+                  'Google Drive con la stessa email in tk-note e in tk-clienti.',
+                  style: grigio),
+              if (!accoppiate) ...[
+                const SizedBox(height: 10),
+                BottoneTk(testo: 'Scaricala', icona: Icons.download_rounded, onTap: Coppia.store),
+              ],
+            ]),
           );
+          return Padding(padding: const EdgeInsets.only(bottom: 12), child: card);
         },
       );
 }
