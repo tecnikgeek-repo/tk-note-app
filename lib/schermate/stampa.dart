@@ -9,7 +9,9 @@ import 'package:printing/printing.dart';
 
 import '../app.dart';
 import '../dati/lettura.dart';
+import '../dati/conto.dart';
 import '../dati/modelli.dart';
+import '../dati/scheda.dart';
 import '../tema.dart';
 import 'comuni.dart';
 
@@ -121,4 +123,101 @@ Future<void> salvaCopia(BuildContext context, Documento d) async {
   } catch (e) {
     if (context.mounted) avviso(context, fraseErrore('Non sono riuscito a salvare la copia.', e));
   }
+}
+
+/// Una scheda lavori in un PDF A4, da stampare o mandare al cliente: testata, righe, totale, note.
+Future<Uint8List> pdfDaScheda(Scheda s, {String cliente = '', List<String> contatti = const []}) async {
+  final doc = pw.Document(theme: await _tema(), title: s.nome);
+  final navyPdf = PdfColor.fromInt(0xFF0F172A);
+  final accentoPdf = PdfColor.fromInt(0xFFEA580C);
+  final grigio = PdfColor.fromInt(0xFFCBD5E1);
+  final chiaro = PdfColor.fromInt(0xFFF1F5F9);
+  final righe = s.righe.where((r) => !r.vuota).toList();
+  pw.Widget cella(String t, {bool grassetto = false, bool destra = false, PdfColor? colore}) => pw.Padding(
+        padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+        child: pw.Text(t,
+            textAlign: destra ? pw.TextAlign.right : pw.TextAlign.left,
+            style: pw.TextStyle(fontSize: 9.5, fontWeight: grassetto ? pw.FontWeight.bold : null, color: colore)),
+      );
+  doc.addPage(pw.MultiPage(
+    pageFormat: PdfPageFormat.a4,
+    margin: const pw.EdgeInsets.all(36),
+    footer: (c) => pw.Align(
+        alignment: pw.Alignment.centerRight,
+        child: pw.Text('${c.pageNumber} / ${c.pagesCount}', style: const pw.TextStyle(fontSize: 8))),
+    build: (_) => [
+      pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+        pw.Expanded(
+          child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+            pw.Text(s.nome, style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold, color: navyPdf)),
+            pw.SizedBox(height: 3),
+            pw.Text('Data: ${giornoScritto(s.data)}', style: const pw.TextStyle(fontSize: 10.5)),
+          ]),
+        ),
+        if (cliente.trim().isNotEmpty)
+          pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
+            pw.Text('CLIENTE', style: pw.TextStyle(fontSize: 8, color: PdfColors.grey600, fontWeight: pw.FontWeight.bold)),
+            pw.Text(cliente.trim(), style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
+            for (final c in contatti.where((c) => c.trim().isNotEmpty)) pw.Text(c.trim(), style: const pw.TextStyle(fontSize: 9)),
+          ]),
+      ]),
+      pw.Container(height: 2, color: accentoPdf, margin: const pw.EdgeInsets.symmetric(vertical: 12)),
+      if (s.campi.any((c) => c.valore.trim().isNotEmpty))
+        pw.Wrap(spacing: 22, runSpacing: 8, children: [
+          for (final c in s.campi.where((c) => c.valore.trim().isNotEmpty))
+            pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+              pw.Text(c.nome.toUpperCase(),
+                  style: pw.TextStyle(fontSize: 7.5, color: PdfColors.grey600, fontWeight: pw.FontWeight.bold)),
+              pw.Text(c.valore.trim(), style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+            ]),
+        ]),
+      pw.SizedBox(height: 16),
+      pw.Table(
+        border: pw.TableBorder(horizontalInside: pw.BorderSide(color: grigio, width: .5), bottom: pw.BorderSide(color: grigio)),
+        columnWidths: {
+          for (var k = 0; k < s.colonne.length; k++)
+            k: pw.FlexColumnWidth(s.colonne[k].toLowerCase().startsWith('desc') ||
+                    s.colonne[k].toLowerCase().startsWith('lavoraz') ||
+                    s.colonne.length == 1
+                ? 5
+                : 2),
+          s.colonne.length: const pw.FlexColumnWidth(1.2),
+          s.colonne.length + 1: const pw.FlexColumnWidth(1.8),
+          s.colonne.length + 2: const pw.FlexColumnWidth(1.9),
+        },
+        children: [
+          pw.TableRow(decoration: pw.BoxDecoration(color: chiaro), children: [
+            for (final c in s.colonne) cella(c, grassetto: true),
+            cella(s.nomeQuantita, grassetto: true, destra: true),
+            cella('Prezzo', grassetto: true, destra: true),
+            cella('Importo', grassetto: true, destra: true),
+          ]),
+          for (final r in righe)
+            pw.TableRow(children: [
+              for (var k = 0; k < s.colonne.length; k++) cella(k < r.testi.length ? r.testi[k] : ''),
+              cella(numeroScritto(r.quante), destra: true),
+              cella(euro(r.prezzo), destra: true),
+              cella(euro(r.importo), destra: true),
+            ]),
+        ],
+      ),
+      pw.SizedBox(height: 10),
+      pw.Align(
+        alignment: pw.Alignment.centerRight,
+        child: pw.Container(
+          padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: pw.BoxDecoration(color: navyPdf, borderRadius: pw.BorderRadius.circular(6)),
+          child: pw.Text('Totale  ${euro(s.totale)}',
+              style: pw.TextStyle(color: PdfColors.white, fontSize: 14, fontWeight: pw.FontWeight.bold)),
+        ),
+      ),
+      if (s.note.trim().isNotEmpty) ...[
+        pw.SizedBox(height: 18),
+        pw.Text('NOTE', style: pw.TextStyle(fontSize: 8, color: PdfColors.grey600, fontWeight: pw.FontWeight.bold)),
+        pw.SizedBox(height: 3),
+        pw.Text(s.note.trim(), style: const pw.TextStyle(fontSize: 10, lineSpacing: 2)),
+      ],
+    ],
+  ));
+  return doc.save();
 }

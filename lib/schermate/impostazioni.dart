@@ -14,6 +14,8 @@ import '../dati/modelli.dart';
 import '../tema.dart';
 import 'comuni.dart';
 import 'sicurezza.dart';
+import '../dati/scheda.dart';
+import 'scheda.dart';
 
 class SchermataImpostazioni extends StatefulWidget {
   const SchermataImpostazioni({super.key});
@@ -222,6 +224,34 @@ class _SchermataImpostazioniState extends State<SchermataImpostazioni> {
                       () => vai(context, const SchermataArchivio())),
                   _voce(Icons.delete_rounded, 'Cestino', 'Recupera quello che hai eliminato',
                       () => vai(context, const SchermataCestino())),
+                ]),
+                _sezione('Schede lavori', [
+                  _voce(iconaSettore(modelloScelto?.icona ?? 'lavoro'), 'Settore: ${modelloScelto?.settore ?? 'da scegliere'}',
+                      'I campi già pronti per le schede nuove', () async {
+                    await scegliSettore(context);
+                    _ridisegna();
+                  }),
+                  _voce(Icons.tune_rounded, 'Campi del settore',
+                      modelloScelto == null ? null : [modelloScelto!.nomeScheda, ...modelloScelto!.campi].join(' · '), () async {
+                    final m = modelloScelto ?? await scegliSettore(context);
+                    if (m == null || !context.mounted) return;
+                    await vai(context, SchermataModello(m));
+                    _ridisegna();
+                  }),
+                  if (modelloScelto != null && Modello.leggi(impostazioni.modelliPersonali).any((x) => x.id == modelloScelto!.id))
+                    _voce(Icons.restart_alt_rounded,
+                        modelliPronti.any((p) => p.id == modelloScelto!.id) ? 'Rimetti i campi di serie' : 'Elimina questo settore',
+                        null, () async {
+                      final pronto = modelliPronti.any((p) => p.id == modelloScelto!.id);
+                      if (!await conferma(context, pronto ? 'Rimettere i campi di serie?' : 'Eliminare questo settore?',
+                          'Le schede già fatte restano come sono.', si: pronto ? 'Rimetti' : 'Elimina')) {
+                        return;
+                      }
+                      final id = modelloScelto!.id;
+                      await togliModello(id);
+                      if (!pronto) await impostazioni.impostaSettore('generico');
+                      _ridisegna();
+                    }),
                 ]),
                 _sezione('Sicurezza', [
                   _voce(Icons.pin_rounded, impostazioni.haPin ? 'Cambia PIN' : 'Imposta un PIN',

@@ -10,12 +10,15 @@ import 'campo_collegamenti.dart';
 import 'comuni.dart';
 import 'coppia.dart';
 import 'modifica_foglio.dart';
+import 'scheda.dart';
 
 /// Cosa aggiungere: foglio dal basso. [cartella] null = elenco principale (niente documenti).
 Future<void> aggiungi(BuildContext context, int? cartella) async {
   final s = await scegli<String>(context, 'Aggiungi', [
     ('nota', Icons.sticky_note_2_rounded, 'Nota'),
     ('lista', Icons.checklist_rounded, 'Lista'),
+    ('scheda', iconaSettore(modelloScelto?.icona ?? 'lavoro'),
+        '${modelloScelto?.nomeScheda ?? 'Scheda lavori'} (righe, totale, PDF)'),
     ('conto', Icons.receipt_long_rounded, 'Conto da incassare (fattura e pagamenti)'),
     if (cartella == null) ('cliente', Icons.person_add_rounded, 'Cliente (la sua cartella)'),
     ('cartella', Icons.create_new_folder_rounded, cartella == null ? 'Cartella' : 'Sottocartella'),
@@ -33,6 +36,9 @@ Future<void> aggiungi(BuildContext context, int? cartella) async {
       await nuovaNota(context, lista: false, cartella: cartella);
     case 'lista':
       await nuovaNota(context, lista: true, cartella: cartella);
+    case 'scheda':
+      final m = await modelloPerNuova(context);
+      if (m != null && context.mounted) await nuovaNota(context, lista: false, scheda: m, cartella: cartella);
     case 'conto':
       await nuovaNota(context, lista: false, conto: true, cartella: cartella);
     case 'cliente':

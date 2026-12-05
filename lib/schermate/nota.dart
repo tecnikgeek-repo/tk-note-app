@@ -9,11 +9,13 @@ import '../dati/conto.dart';
 import '../dati/formati.dart';
 import '../dati/modelli.dart';
 import '../dati/riquadri.dart';
+import '../dati/scheda.dart';
 import '../tema.dart';
 import 'campo_collegamenti.dart';
 import 'comuni.dart';
 import 'conto.dart';
 import 'scegli_giorno.dart';
+import 'scheda.dart';
 
 class SchermataNota extends StatefulWidget {
   const SchermataNota(this.nota, {super.key});
@@ -44,6 +46,7 @@ class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserv
   final _sottoCursore = ValueNotifier<Collegamento?>(null);
   late final List<_Voce> _voci = [for (final r in n.righe) _Voce(r)];
   late final Conto _conto = Conto.daTesto(n.conto ? n.testo : '');
+  late final Scheda _scheda = Scheda.daTesto(n.scheda ? n.testo : '');
   late final bool _nuova = n.id == 0;
   Timer? _attesa;
   Future<void> _fila = Future.value();
@@ -87,7 +90,7 @@ class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserv
 
   void _raccogli() {
     n.titolo = _titolo.text;
-    n.testo = n.conto ? _conto.testo : _testo.text;
+    n.testo = n.scheda ? _scheda.testo : (n.conto ? _conto.testo : _testo.text);
     for (final v in _voci) {
       v.riga.testo = v.c.text;
     }
@@ -186,7 +189,7 @@ class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserv
     final s = await scegli<String>(context, n.nomeVisibile, [
       ('fatta', n.fatta ? Icons.remove_done_rounded : Icons.check_rounded, n.fatta ? 'Segna da fare' : 'Segna come fatta'),
       ('cartella', Icons.drive_file_move_rounded, 'Sposta in una cartella'),
-      if (!n.conto)
+      if (!n.conto && !n.scheda)
         ('tipo', n.lista ? Icons.notes_rounded : Icons.checklist_rounded,
             n.lista ? 'Trasforma in nota' : 'Trasforma in lista'),
       ('protetta', n.protetta ? Icons.lock_open_rounded : Icons.lock_rounded,
@@ -284,7 +287,9 @@ class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserv
       backgroundColor: c.fondo,
       body: Column(children: [
         Testata(
-          titolo: n.conto
+          titolo: n.scheda
+              ? _scheda.nome
+              : n.conto
               ? (_nuova ? 'Nuovo conto' : 'Conto da incassare')
               : _nuova
                   ? (n.lista ? 'Nuova lista' : 'Nuova nota')
@@ -317,7 +322,7 @@ class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserv
                     fontSize: 21,
                     fontWeight: FontWeight.w800,
                     decoration: n.fatta ? TextDecoration.lineThrough : null),
-                decoration: _senzaBordi(n.conto ? 'Cliente o descrizione' : 'Titolo'),
+                decoration: _senzaBordi(n.conto ? 'Cliente o descrizione' : (n.scheda ? 'Titolo (facoltativo)' : 'Titolo')),
               ),),
               Wrap(spacing: 14, runSpacing: 4, children: [
                 if (n.modificata > 0) _Dato(Icons.schedule_rounded, dataBreve(n.modificata)),
@@ -328,7 +333,12 @@ class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserv
                 if (n.lista && _voci.isNotEmpty) _Dato(Icons.check_rounded, '$fatte su ${_voci.length}'),
               ]),
               const SizedBox(height: 4),
-              if (n.conto)
+              if (n.scheda)
+                PannelloScheda(_scheda, nota: n, colore: c.striscia, cambiato: () {
+                  setState(() {});
+                  _cambiata();
+                })
+              else if (n.conto)
                 PannelloConto(_conto, colore: c.striscia, cliente: () => _titolo.text, cambiato: () {
                   setState(() {});
                   _cambiata();

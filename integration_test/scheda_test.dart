@@ -1,0 +1,111 @@
+// Prova della scheda lavori sul telefono finto: primo avvio con la scelta del settore, una scheda
+// dell'officina compilata, il modulo dei campi, la scheda nell'elenco della cartella e il PDF.
+// «FOTO nome» nel registro = il workflow fotografa lo schermo in quel momento.
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:tknote/app.dart';
+import 'package:tknote/dati/modelli.dart';
+import 'package:tknote/dati/scheda.dart';
+import 'package:tknote/main.dart' as app;
+import 'package:tknote/schermate/comuni.dart';
+import 'package:tknote/schermate/cartella.dart';
+import 'package:tknote/schermate/scheda.dart';
+import 'package:tknote/schermate/stampa.dart';
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  Future<void> aspetta(WidgetTester t, Finder f, {int secondi = 30}) async {
+    for (var i = 0; i < secondi * 4; i++) {
+      await t.pump(const Duration(milliseconds: 250));
+      if (f.evaluate().isNotEmpty) return;
+    }
+    throw 'non trovato: $f';
+  }
+
+  Future<void> foto(WidgetTester t, String nome) async {
+    await t.pumpAndSettle(const Duration(milliseconds: 300));
+    // ignore: avoid_print
+    print('FOTO $nome');
+    await Future<void>.delayed(const Duration(seconds: 3));
+    await t.pump();
+  }
+
+  testWidgets('scheda lavori', (t) async {
+    app.main();
+    await aspetta(t, find.text('Inizia'), secondi: 60);
+    await t.tap(find.text('Inizia'));
+    await aspetta(t, find.text('Di cosa ti occupi?'));
+    await foto(t, '1-settore');
+    await t.scrollUntilVisible(find.text('Officina e autoricambi'), 100, scrollable: find.byType(Scrollable).last);
+    await t.tap(find.text('Officina e autoricambi'));
+    await t.pumpAndSettle();
+    expect(impostazioni.settore, 'auto');
+
+    final c = await archivio.salvaCartella(
+        Cartella(nome: 'Mario Rossi', cliente: true, telefono: '000 0000000', email: 'mario@example.com'));
+    final ctx = t.element(find.byType(Scaffold).first);
+    // ignore: unawaited_futures
+    nuovaNota(ctx, lista: false, scheda: modelloScelto, cartella: c.id);
+    await aspetta(t, find.widgetWithText(TextField, 'Targa'));
+    await t.enterText(find.widgetWithText(TextField, 'Targa'), 'AB123CD');
+    await t.enterText(find.widgetWithText(TextField, 'Modello'), 'Fiat Panda 1.2');
+    await t.enterText(find.widgetWithText(TextField, 'Km'), '125.000');
+    await t.enterText(find.widgetWithText(TextField, 'Codice').first, '0451103');
+    await t.enterText(find.widgetWithText(TextField, 'Descrizione').first, 'Filtro olio');
+    await t.enterText(find.widgetWithText(TextField, 'Prezzo €').first, '12,50');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await foto(t, '2-testata');
+    await t.scrollUntilVisible(find.text('Aggiungi una riga'), 200, scrollable: find.byType(Scrollable).first);
+    await t.tap(find.text('Aggiungi una riga'));
+    await t.pumpAndSettle();
+    await t.enterText(find.widgetWithText(TextField, 'Descrizione').last, 'Olio motore 5W30');
+    await t.enterText(find.widgetWithText(TextField, 'Quantità').last, '4,5');
+    await t.enterText(find.widgetWithText(TextField, 'Prezzo €').last, '9');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await t.pumpAndSettle();
+    expect(find.text('53,00 €'), findsWidgets);
+    await foto(t, '3-righe');
+    await t.scrollUntilVisible(find.text('Crea il conto'), 200, scrollable: find.byType(Scrollable).first);
+    await foto(t, '4-totale');
+    await t.tap(find.text('Crea il conto'));
+    await t.pumpAndSettle();
+    await foto(t, '5-conto-creato');
+    await t.tap(find.text('Manda al cliente'));
+    await t.pumpAndSettle();
+    await foto(t, '6-manda');
+    await t.tap(find.text('Salva il PDF nella cartella del cliente'));
+    await t.pumpAndSettle(const Duration(seconds: 1));
+    await t.scrollUntilVisible(find.text('Campi'), -200, scrollable: find.byType(Scrollable).first);
+    await t.tap(find.text('Campi'));
+    await t.pumpAndSettle();
+    await foto(t, '7-campi');
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.pageBack();
+    await t.pumpAndSettle(const Duration(seconds: 2));
+
+    final note = archivio.noteIn(c.id);
+    final scheda = note.firstWhere((n) => n.scheda);
+    final s = Scheda.daTesto(scheda.testo);
+    // ignore: avoid_print
+    print('PROVA scheda=${s.totale} conto=${note.where((n) => n.conto).length} doc=${archivio.documentiIn(c.id).length}');
+    // ignore: avoid_print
+    print('PROVA testo:\n${scheda.testo}');
+    expect(s.totale, 5300);
+    expect(note.where((n) => n.conto).length, 1);
+
+    final pdf = await pdfDaScheda(s, cliente: c.nome, contatti: [c.telefono, c.email]);
+    final dir = await getApplicationDocumentsDirectory();
+    await File('${dir.path}/prova-scheda.pdf').writeAsBytes(pdf);
+
+    await vai(t.element(find.byType(Scaffold).first), SchermataCartella(c.id));
+    await t.pumpAndSettle(const Duration(seconds: 1));
+    await foto(t, '8-cartella');
+  });
+}

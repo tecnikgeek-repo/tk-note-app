@@ -14,6 +14,7 @@ import 'package:share_plus/share_plus.dart';
 import '../app.dart';
 import '../dati/archivio.dart';
 import '../dati/conto.dart';
+import '../dati/scheda.dart';
 import '../dati/formati.dart';
 import '../dati/impostazioni.dart';
 import '../dati/modelli.dart';
@@ -52,19 +53,23 @@ Future<void> apriNota(BuildContext context, Nota n) async {
 }
 
 Future<void> nuovaNota(BuildContext context,
-        {required bool lista, bool conto = false, int? cartella, int promemoria = 0}) =>
+        {required bool lista, bool conto = false, Modello? scheda, int? cartella, int promemoria = 0}) =>
     vai(
     context,
     SchermataNota(Nota(
       lista: lista,
       conto: conto,
+      scheda: scheda != null,
+      testo: scheda == null ? '' : Scheda.daModello(scheda).testo,
       cartella: cartella,
       colore: impostazioni.coloreNuove,
       promemoria: promemoria,
       righe: lista ? [RigaLista('')] : null,
     )));
 
-Future<void> condividiNota(Nota n) => n.conto
+Future<void> condividiNota(Nota n) => n.scheda
+    ? SharePlus.instance.share(ShareParams(text: Scheda.daTesto(n.testo).riepilogo(archivio.cartella(n.cartella)?.nome ?? '')))
+    : n.conto
     ? condividiConto(Conto.daTesto(n.testo), n.titolo)
     : SharePlus.instance.share(ShareParams(text: [n.titolo, n.comeTesto].where((t) => t.trim().isNotEmpty).join('\n\n')));
 
@@ -170,8 +175,9 @@ class RigaNota extends StatelessWidget {
             decoration: BoxDecoration(border: Border(left: BorderSide(color: c.striscia, width: 5))),
             padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
             child: Row(children: [
-              if (n.lista || n.conto) ...[
-                Icon(n.conto ? Icons.receipt_long_rounded : Icons.checklist_rounded, size: 20, color: c.striscia),
+              if (n.lista || n.conto || n.scheda) ...[
+                Icon(n.scheda ? Icons.handyman_rounded : (n.conto ? Icons.receipt_long_rounded : Icons.checklist_rounded),
+                    size: 20, color: c.striscia),
                 const SizedBox(width: 10),
               ],
               Expanded(
@@ -189,6 +195,7 @@ class RigaNota extends StatelessWidget {
                               fontWeight: FontWeight.w700,
                               decoration: n.fatta ? TextDecoration.lineThrough : null)),
                       if (n.conto && !n.protetta) RestoConto(n),
+                      if (n.scheda && !n.protetta) RiassuntoScheda(n),
                       if (dove.isNotEmpty)
                         Text(dove,
                             maxLines: 1,
@@ -224,6 +231,27 @@ class RestoConto extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(color: c.saldato ? verde : accentoScuro, fontSize: 13, fontWeight: FontWeight.w800));
+  }
+}
+
+/// «AB123CD · 05/12/2026 · 250,00 €», sotto il titolo di una scheda lavori.
+class RiassuntoScheda extends StatelessWidget {
+  const RiassuntoScheda(this.n, {super.key});
+  final Nota n;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Scheda.daTesto(n.testo);
+    final testo = [
+      if (n.titolo.trim().isNotEmpty) s.nome,
+      s.oggetto,
+      giornoScritto(s.data),
+      if (s.totale > 0) euro(s.totale),
+    ].where((x) => x.trim().isNotEmpty).join(' · ');
+    return Text(testo,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(color: accentoScuro, fontSize: 13, fontWeight: FontWeight.w800));
   }
 }
 

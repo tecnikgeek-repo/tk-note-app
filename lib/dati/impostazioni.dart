@@ -72,6 +72,13 @@ class Impostazioni {
   Future<void> impostaOrdine(Ordine v) => _p.setInt('ordine', v.index);
   Future<void> impostaColoreNuove(int v) => _p.setInt('colore_nuove', v);
 
+  /// Schede lavori: il settore scelto (id di un modello) e i modelli cambiati o creati dall'utente.
+  /// Vuoto = non ancora chiesto (si chiede al primo avvio, si può saltare: Generico).
+  String get settore => _p.getString('settore') ?? '';
+  Future<void> impostaSettore(String v) => _p.setString('settore', v);
+  String get modelliPersonali => _p.getString('modelli_personali') ?? '[]';
+  Future<void> impostaModelliPersonali(String v) => _p.setString('modelli_personali', v);
+
   // PIN: si salva solo l'impronta, con un pezzo casuale davanti («sale:impronta»), nella memoria protetta
   static String _impronta(String sale, String pin) => sha256.convert(utf8.encode('$sale:$pin')).toString();
 

@@ -13,6 +13,7 @@ import '../tk_pro.dart';
 import 'cartella.dart';
 import 'comuni.dart';
 import 'impostazioni.dart';
+import 'scheda.dart';
 
 class SchermataHome extends StatefulWidget {
   const SchermataHome({super.key, this.crash, this.scheda = 0, this.onPronta});
@@ -38,9 +39,13 @@ class _SchermataHomeState extends State<SchermataHome> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final primoAvvio = !(proTk?.lic.benvenutoVisto ?? true);
       await benvenutoTk(context, righeExtra: const [
         'Note, clienti e documenti restano **su questo telefono**. Dalle Impostazioni puoi collegare il tuo **Google Drive** o fare una **copia di sicurezza**.'
       ]);
+      if (!mounted) return;
+      // al primo avvio: il settore, così le schede lavori nascono con i campi giusti (si può saltare)
+      if (primoAvvio && impostazioni.settore.isEmpty) await scegliSettore(context, primoAvvio: true);
       if (!mounted) return;
       if (widget.crash != null) await _mostraCrash(widget.crash!);
       widget.onPronta?.call();

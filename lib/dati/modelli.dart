@@ -90,6 +90,7 @@ class Nota {
     this.cartella,
     this.lista = false,
     this.conto = false,
+    this.scheda = false,
     this.titolo = '',
     this.testo = '',
     List<RigaLista>? righe,
@@ -117,6 +118,10 @@ class Nota {
   /// Conto da incassare (fattura e pagamenti): sta tutto nel testo, scritto in modo leggibile (vedi conto.dart).
   /// Nel database è `lista = 2`: le versioni vecchie la vedono come una nota normale, con lo stesso testo.
   bool conto;
+
+  /// Scheda lavori (testata del settore, righe, totale): anche lei tutta nel testo (vedi scheda.dart).
+  /// Nel database è `lista = 3`; le versioni vecchie la vedono come una nota normale.
+  bool scheda;
   String titolo, testo;
   List<RigaLista> righe;
   int colore;
@@ -149,6 +154,7 @@ class Nota {
         cartella: m['cartella'] as int?,
         lista: m['lista'] == 1,
         conto: m['lista'] == 2,
+        scheda: m['lista'] == 3,
         titolo: m['titolo'] as String,
         testo: m['testo'] as String,
         righe: [
@@ -170,7 +176,7 @@ class Nota {
         'uid': uid,
         'agg': agg,
         'cartella': cartella,
-        'lista': conto ? 2 : (lista ? 1 : 0),
+        'lista': scheda ? 3 : (conto ? 2 : (lista ? 1 : 0)),
         'titolo': titolo,
         'testo': testo,
         'righe': jsonEncode([for (final r in righe) {'t': r.testo, 'f': r.fatta}]),
