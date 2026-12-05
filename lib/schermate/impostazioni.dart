@@ -11,6 +11,7 @@ import '../dati/archivio.dart';
 import '../dati/coppia.dart';
 import '../dati/coppia_nuvola.dart';
 import '../dati/drive.dart';
+import 'cartella_drive.dart';
 import '../dati/formati.dart';
 import '../dati/modelli.dart';
 import '../tema.dart';
@@ -161,6 +162,7 @@ class _SchermataImpostazioniState extends State<SchermataImpostazioni> {
       await (cancella ? coppia.svuota() : coppia.togliPresenza());
       await AccessoGoogle.scollega();
       await impostazioni.impostaDrive(false);
+      await impostazioni.impostaDriveCartella('', '');
       await impostazioni.impostaUltimaSync(0);
       if (mounted) avviso(context, 'Google Drive scollegato');
     } catch (e) {
@@ -185,6 +187,7 @@ class _SchermataImpostazioniState extends State<SchermataImpostazioni> {
           final altri = impostazioni.altriTelefoni;
           return _card('Google Drive', Icons.cloud_done_rounded, 'Note, liste, cartelle e documenti si sincronizzano da soli.', [
             if (impostazioni.driveAccount.isNotEmpty) InfoRiga('Account', impostazioni.driveAccount),
+            InfoRiga('Cartella', nomeCartellaDrive()),
             InfoRiga('Stato', regista.inCorso ? 'Sto sincronizzando…' : (regista.esito.isEmpty ? '—' : regista.esito)),
             InfoRiga('Ultima volta', impostazioni.ultimaSync > 0 ? dataOraCoppia(impostazioni.ultimaSync) : '—'),
             InfoRiga(
@@ -200,6 +203,19 @@ class _SchermataImpostazioniState extends State<SchermataImpostazioni> {
               const SizedBox(height: 8),
             ],
             BottoneTk(testo: 'Sincronizza adesso', icona: Icons.sync_rounded, onTap: occupato ? null : () => regista.subito()),
+            const SizedBox(height: 8),
+            BottoneTk(
+                testo: 'Scegli la cartella',
+                icona: Icons.folder_open_rounded,
+                chiaro: true,
+                onTap: occupato
+                    ? null
+                    : () async {
+                        await scegliCartellaDrive(context,
+                            app: 'tk-note',
+                            svuota: (d) async => sincronizzatoreDrive(await getTemporaryDirectory(), d).svuota());
+                        if (mounted) setState(() {});
+                      }),
             const SizedBox(height: 8),
             BottoneTk(
                 testo: 'Scollega Google Drive',

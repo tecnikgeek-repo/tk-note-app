@@ -51,6 +51,14 @@ class Impostazioni implements MemoriaCoppia {
 
   /// Account Google collegato e altri telefoni trovati su Drive all'ultima sincronizzazione (per capire se sono collegati).
   String get driveAccount => _p.getString('drive_account') ?? '';
+
+  /// La cartella scelta nel Drive (id e nome); vuota = lo spazio nascosto riservato alle app.
+  String get driveCartella => _p.getString('drive_cartella') ?? '';
+  String get driveCartellaNome => _p.getString('drive_cartella_nome') ?? '';
+  Future<void> impostaDriveCartella(String id, String nome) async {
+    await _p.setString('drive_cartella', id);
+    await _p.setString('drive_cartella_nome', nome);
+  }
   Future<void> impostaDriveAccount(String v) => _p.setString('drive_account', v);
   int get altriTelefoni => _p.getInt('altri_telefoni') ?? -1;
   int get ultimoAltri => _p.getInt('ultimo_altri') ?? 0;
