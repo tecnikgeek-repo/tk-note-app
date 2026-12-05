@@ -87,7 +87,7 @@ Future<void> consigliaTkClienti(BuildContext context) async {
   if (si) await Coppia.store();
 }
 
-/// Il pulsante nella cartella del cliente (solo dove tk-clienti esiste: Android).
+/// Il pulsante nella cartella del cliente.
 class PulsantePreventivo extends StatelessWidget {
   const PulsantePreventivo(this.c, {super.key});
   final Cartella c;

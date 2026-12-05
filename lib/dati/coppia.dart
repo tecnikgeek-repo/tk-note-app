@@ -1,4 +1,4 @@
-// tk-note e tk-clienti in coppia (solo Android, dove ci sono tutte e due): parlano con TkCoppia.kt.
+// tk-note e tk-clienti in coppia su Android (TkCoppia.kt) e su iPhone (TkCoppia in AppDelegate.swift).
 // tk-clienti manda il PDF del preventivo, il conto da incassare e i dati del cliente; da qui si apre
 // tk-clienti per fare un preventivo al cliente della cartella. Se l'altra app non c'è si consiglia di installarla.
 import 'dart:convert';
@@ -84,8 +84,9 @@ class Coppia {
   static const _canale = MethodChannel('tk-note/coppia');
   static const tkClienti = 'it.pietrodefilippis.tkclienti';
 
-  /// Le due app si trovano solo su Android (tk-clienti non c'è su iPhone).
-  static bool get possibile => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  /// Le due app si trovano su Android e su iPhone.
+  static bool get possibile =>
+      !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
 
   static Future<bool> tkClientiInstallata() async {
     if (!possibile) return false;

@@ -6,6 +6,7 @@
 	<array>
 		<string>$(AppIdentifierPrefix)it.pietrodefilippis.tknote</string>
 		<string>$(AppIdentifierPrefix)it.pietrodefilippis.tknote.condiviso</string>
+		<string>$(AppIdentifierPrefix)it.pietrodefilippis.coppia</string>
 	</array>
 </dict>
 </plist>

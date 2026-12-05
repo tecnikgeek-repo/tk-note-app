@@ -9,6 +9,7 @@
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>https</string>
+		<string>tk-clienti</string>
 	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
@@ -104,5 +105,7 @@
 	<array>
 		<string>it</string>
 	</array>
+	<key>TkCoppiaPortachiavi</key>
+	<string>$(AppIdentifierPrefix)it.pietrodefilippis.coppia</string>
 </dict>
 </plist>
