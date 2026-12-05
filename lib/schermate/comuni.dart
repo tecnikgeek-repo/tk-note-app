@@ -597,6 +597,9 @@ Future<void> azioniDocumento(BuildContext context, Documento d) async {
   }
 }
 
+/// Il nome di un file va a capo dopo «_», «-» e «.», non a metà parola («Rossi.p / df»).
+String nomeSpezzabile(String nome) => nome.replaceAllMapped(RegExp(r'[_\-.]'), (m) => '${m[0]}\u200B');
+
 class RigaDocumento extends StatelessWidget {
   const RigaDocumento(this.d, {super.key, this.mostraCartella = false});
 
@@ -618,7 +621,7 @@ class RigaDocumento extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(d.nome,
+              Text(nomeSpezzabile(d.nome),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: navy, fontSize: 14.5, fontWeight: FontWeight.w700)),
