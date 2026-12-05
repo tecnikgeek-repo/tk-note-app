@@ -191,6 +191,7 @@ class _SchermataHomeState extends State<SchermataHome> {
                 ),
               ),
               const RiquadroArrivo(),
+              const RiquadroSapevi(),
               Expanded(
                 child: ListView(
                   key: PageStorageKey(_scheda),

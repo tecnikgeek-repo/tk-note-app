@@ -209,3 +209,85 @@ class RiquadroArrivo extends StatelessWidget {
         },
       );
 }
+
+/// In Home: «Lo sapevi che…» se tk-clienti non c'è da nessuna parte, dopo 3 giorni d'uso (regola in coppia_nuvola.dart).
+class RiquadroSapevi extends StatefulWidget {
+  const RiquadroSapevi({super.key});
+
+  @override
+  State<RiquadroSapevi> createState() => _RiquadroSapeviState();
+}
+
+class _RiquadroSapeviState extends State<RiquadroSapevi> {
+  bool _mostra = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controlla();
+  }
+
+  Future<void> _controlla() async {
+    if (!Coppia.possibile) return;
+    final altraCe = await Coppia.tkClientiInstallata() ||
+        (impostazioni.drive && CoppiaNuvola.presenze(impostazioni).isNotEmpty);
+    final si = await sapeviDaMostrare(impostazioni, altraCe: altraCe);
+    if (mounted && si) setState(() => _mostra = true);
+  }
+
+  Future<void> _chiudi({bool mai = false}) async {
+    await sapeviChiuso(impostazioni, mai: mai);
+    if (mounted) setState(() => _mostra = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_mostra) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+      child: Material(
+        color: accento.withValues(alpha: .10),
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 4, 12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Padding(padding: EdgeInsets.only(top: 2), child: Icon(Icons.lightbulb_rounded, color: accento)),
+              const SizedBox(width: 10),
+              const Expanded(
+                  child: Text(
+                      'Lo sapevi che tk-note lavora in coppia con tk-clienti? Dalla cartella di un cliente fai il '
+                      'preventivo, e il PDF torna qui da solo.',
+                      style: TextStyle(color: navy, fontSize: 13.5, fontWeight: FontWeight.w700))),
+              IconButton(
+                  tooltip: 'Chiudi',
+                  onPressed: _chiudi,
+                  icon: const Icon(Icons.close_rounded, color: grigio500, size: 20)),
+            ]),
+            const SizedBox(height: 6),
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: Row(children: [
+                Expanded(
+                    child: BottoneTk(
+                        testo: 'Scaricala',
+                        icona: Icons.download_rounded,
+                        onTap: () async {
+                          await _chiudi();
+                          await Coppia.store();
+                        })),
+                const SizedBox(width: 8),
+                Expanded(
+                    child: BottoneTk(
+                        testo: 'Non mostrarlo più',
+                        icona: Icons.visibility_off_rounded,
+                        chiaro: true,
+                        onTap: () => _chiudi(mai: true))),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
