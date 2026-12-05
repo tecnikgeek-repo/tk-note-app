@@ -15,9 +15,13 @@ class Cartella {
     this.indirizzo = '',
     this.creata = 0,
     this.cestinata = 0,
+    this.rifClienti = '',
   });
 
   int id;
+
+  /// uid del cliente legato in tk-clienti (coppia); vuoto = non ancora legata.
+  String rifClienti;
 
   /// Uguale su tutti i dispositivi, per la sincronizzazione.
   String uid;
@@ -47,6 +51,7 @@ class Cartella {
         indirizzo: m['indirizzo'] as String,
         creata: m['creata'] as int,
         cestinata: m['cestinata'] as int,
+        rifClienti: m['rif_clienti'] as String? ?? '',
       );
 
   Map<String, Object?> get mappa => {
@@ -62,6 +67,7 @@ class Cartella {
         'indirizzo': indirizzo,
         'creata': creata,
         'cestinata': cestinata,
+        'rif_clienti': rifClienti,
       };
 }
 

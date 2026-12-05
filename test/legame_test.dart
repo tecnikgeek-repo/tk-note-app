@@ -1,0 +1,75 @@
+// Legame cartella ↔ cliente di tk-clienti e arrivi (stesso telefono o da un altro dispositivo via Google).
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tknote/dati/coppia.dart';
+import 'package:tknote/dati/coppia_nuvola.dart';
+import 'package:tknote/dati/modelli.dart';
+
+import 'dati_test.dart' show archivioDiProva;
+
+class _Memoria implements MemoriaCoppia {
+  final m = <String, String>{};
+  @override
+  String coppiaLeggi(String chiave) => m[chiave] ?? '';
+  @override
+  Future<void> coppiaScrivi(String chiave, String valore) async => m[chiave] = valore;
+}
+
+void main() {
+  test('il legame tiene anche se cambiano nome e telefono', () async {
+    final a = await archivioDiProva();
+    final c = await cartellaDelCliente(a, ClienteCoppia(uid: 'cli1', nome: 'Mario Rossi', telefono: '333 1234567'));
+    expect(c.rifClienti, 'cli1');
+    expect(c.cliente, isTrue);
+    expect(ClienteCoppia.daCartella(c).rif, 'cli1');
+    // cambiati in tk-clienti: la cartella si ritrova dal legame
+    final x = await cartellaDelCliente(a, ClienteCoppia(uid: 'cli1', nome: 'Rossi Impianti srl', telefono: '081 1'));
+    expect(x.id, c.id);
+    expect(x.nome, 'Mario Rossi'); // quello scritto qui non si tocca
+    // e anche dal solo uid della cartella
+    expect((await cartellaDelCliente(a, ClienteCoppia(rif: c.uid, nome: 'Altro'))).id, c.id);
+    expect(a.tutteCartelle.where((x) => x.cestinata == 0).length, 1);
+  });
+
+  test('il legame resta nei dati che si sincronizzano', () async {
+    final a = await archivioDiProva();
+    final c = await cartellaDelCliente(a, ClienteCoppia(uid: 'cli2', nome: 'Anna'));
+    final m = c.mappa;
+    expect(m['rif_clienti'], 'cli2');
+    expect(Cartella.daMappa({...m, 'id': 0}).rifClienti, 'cli2');
+    expect(Cartella.daMappa({...m..remove('rif_clienti'), 'id': 0}).rifClienti, '');
+  });
+
+  test('arrivo da un altro dispositivo: PDF nella cartella, poi conto; il riquadro lo dice', () async {
+    final a = await archivioDiProva();
+    final mem = _Memoria();
+    final pdf = File('${Directory.systemTemp.createTempSync('pdf').path}/coppia-x.pdf')..writeAsBytesSync([1, 2, 3]);
+    final cliente = jsonEncode({'uid': 'cli3', 'nome': 'Luca Verdi'});
+    await arrivoDaNuvola(a, mem,
+        {'cosa': 'documento', 'cliente': cliente, 'nome': 'Preventivo-1.pdf', 'percorso': pdf.path, 'dispositivo': 'PC'},
+        colore: 2);
+    final c = a.tutteCartelle.singleWhere((c) => c.rifClienti == 'cli3');
+    expect(a.documentiIn(c.id).single.nome, 'Preventivo-1.pdf');
+    var arrivo = jsonDecode(mem.coppiaLeggi('coppia_arrivo')) as Map;
+    expect(arrivo['testo'], 'Da tk-clienti (PC): Preventivo messo in «Luca Verdi»');
+    expect(arrivo['cartella'], c.uid);
+    // lo stesso PDF di nuovo: si aggiorna
+    final pdf2 = File('${pdf.parent.path}/coppia-y.pdf')..writeAsBytesSync([4, 5]);
+    await arrivoDaNuvola(a, mem, {'cosa': 'documento', 'cliente': cliente, 'nome': 'Preventivo-1.pdf', 'percorso': pdf2.path},
+        colore: 2);
+    expect(a.documentiIn(c.id).length, 1);
+    // conto: uno per titolo
+    for (var i = 0; i < 2; i++) {
+      await arrivoDaNuvola(a, mem, {'cosa': 'conto', 'cliente': cliente, 'titolo': 'Preventivo 2026-001', 'importo': '163480'},
+          colore: 2);
+    }
+    expect(a.noteIn(c.id).where((n) => n.conto).length, 1);
+    arrivo = jsonDecode(mem.coppiaLeggi('coppia_arrivo')) as Map;
+    expect(arrivo['nota'], isNotEmpty);
+    // PDF che non arriva: lo dice
+    await arrivoDaNuvola(a, mem, {'cosa': 'documento', 'cliente': cliente, 'nome': 'X.pdf'}, colore: 2);
+    expect(ricordoCoppia(mem, 'coppia_ricevuto')!.$1, contains('non è arrivato'));
+  });
+}

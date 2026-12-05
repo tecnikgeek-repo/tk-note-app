@@ -1,80 +1,74 @@
-// tk-note e tk-clienti in coppia: cosa succede quando arriva qualcosa da tk-clienti, il pulsante
-// «Fai un preventivo» della cartella del cliente e l'invito a installare l'altra app.
+// tk-note e tk-clienti in coppia: cosa succede quando arriva qualcosa da tk-clienti, il pulsante «Fai un preventivo»
+// della cartella del cliente, la sezione «In coppia» delle Impostazioni, il riquadro «Arrivato da tk-clienti» in
+// Home e l'invito a installare l'altra app.
+//
+// Strada: tk-clienti su questo telefono → passaggio diretto, si apre subito; su un altro dispositivo con lo stesso
+// account Google → messaggio nello spazio Google, lo prende alla sua sincronizzazione; da nessuna parte → «Ti serve».
 import 'dart:async';
-import 'dart:io';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
 import '../app.dart';
-import '../dati/conto.dart';
 import '../dati/coppia.dart';
+import '../dati/coppia_nuvola.dart';
+import '../dati/drive.dart';
+import '../dati/formati.dart';
 import '../dati/modelli.dart';
 import '../tema.dart';
 import 'cartella.dart';
 import 'comuni.dart';
 import 'nota.dart';
 
-/// Arrivato da tk-clienti: PDF del preventivo, conto da incassare o solo il cliente.
+/// Arrivato da tk-clienti sullo stesso telefono: PDF del preventivo, conto da incassare o solo il cliente.
+/// Si esegue e si apre subito.
 Future<void> arrivoDaTkClienti(BuildContext context, Map<String, dynamic> m) async {
-  final cliente = ClienteCoppia.daJson(m['cliente'] as String?);
   try {
-    final c = await cartellaDelCliente(archivio, cliente);
+    final e = await eseguiArrivo(archivio, m, colore: impostazioni.coloreNuove);
+    await ricordaCoppia(impostazioni, 'coppia_ricevuto', e.testo);
     if (!context.mounted) return;
-    switch (m['cosa']) {
-      case 'documento':
-        final percorso = m['percorso'] as String?;
-        if (percorso == null) {
-          avviso(context, 'Il PDF del preventivo non è arrivato: riprova da tk-clienti.');
-          return;
-        }
-        final f = File(percorso);
-        final nome = (m['nome'] as String?)?.trim().isNotEmpty == true ? m['nome'] as String : 'Preventivo.pdf';
-        // lo stesso preventivo mandato di nuovo: si aggiorna, non si raddoppia
-        final uguale = archivio.documentiIn(c.id).where((d) => d.nome.toLowerCase() == nome.toLowerCase()).firstOrNull;
-        if (uguale != null) {
-          await archivio.sostituisciDocumento(uguale, f.openRead());
-        } else {
-          await archivio.aggiungiDocumento(c.id, nome, f.openRead());
-        }
-        try {
-          f.deleteSync();
-        } catch (_) {}
-        if (!context.mounted) return;
-        // senza aspettare che la cartella si chiuda: il prossimo arrivo in fila non resta bloccato
-        unawaited(vai(context, SchermataCartella(c.id)));
-        avviso(context, uguale != null ? 'Preventivo aggiornato in «${c.nome}»' : 'Preventivo messo in «${c.nome}»');
-      case 'conto':
-        final titolo = (m['titolo'] as String?)?.trim() ?? '';
-        final importo = int.tryParse('${m['importo'] ?? ''}') ?? 0;
-        // un conto per preventivo: se c'è già si apre quello
-        final gia = titolo.isEmpty ? null : archivio.noteIn(c.id).where((n) => n.conto && n.titolo.trim() == titolo).firstOrNull;
-        final n = gia ??
-            await archivio.salvaNota(Nota(
-              conto: true,
-              cartella: c.id,
-              titolo: titolo,
-              colore: impostazioni.coloreNuove,
-              testo: Conto(fattura: (m['fattura'] as String?)?.trim() ?? '', importo: importo).testo,
-            ));
-        if (!context.mounted) return;
-        unawaited(vai(context, SchermataCartella(c.id)));
-        unawaited(vai(context, SchermataNota(n)));
-      default:
-        unawaited(vai(context, SchermataCartella(c.id)));
+    // senza aspettare che la cartella si chiuda: il prossimo arrivo in fila non resta bloccato
+    unawaited(vai(context, SchermataCartella(e.cartella.id)));
+    if (e.nota != null) {
+      unawaited(vai(context, SchermataNota(e.nota!)));
+    } else if (m['cosa'] == 'documento') {
+      avviso(context, e.testo);
     }
+  } on String catch (e) {
+    if (context.mounted) avviso(context, e);
   } catch (e) {
     if (context.mounted) avviso(context, fraseErrore('Non sono riuscito a mettere in tk-note quello che è arrivato.', e));
   }
 }
 
-/// «Fai un preventivo» nella cartella del cliente: apre tk-clienti con i suoi dati, o consiglia di installarla.
+/// «Fai un preventivo» nella cartella del cliente: tk-clienti qui → si apre coi suoi dati; su un altro dispositivo
+/// → messaggio via Google; altrimenti si consiglia di installarla.
 Future<void> faiPreventivo(BuildContext context, Cartella c) async {
-  if (!await Coppia.tkClientiInstallata()) {
+  final dati = {'cosa': 'preventivo', 'cliente': ClienteCoppia.daCartella(c).json};
+  final cosa = 'Preventivo per ${c.nome}';
+  if (await Coppia.tkClientiInstallata()) {
+    final ok = await Coppia.apriTkClienti(dati);
+    if (ok) {
+      await ricordaCoppia(impostazioni, 'coppia_mandato', cosa);
+    } else if (context.mounted) {
+      avviso(context, 'Non sono riuscito ad aprire tk-clienti. Riprova.');
+    }
+    return;
+  }
+  final altrove = impostazioni.drive ? CoppiaNuvola.presenze(impostazioni) : <Presenza>[];
+  if (altrove.isEmpty) {
     if (context.mounted) await consigliaTkClienti(context);
     return;
   }
-  final ok = await Coppia.apriTkClienti({'cosa': 'preventivo', 'cliente': ClienteCoppia.daCartella(c).json});
-  if (!ok && context.mounted) avviso(context, 'Non sono riuscito ad aprire tk-clienti. Riprova.');
+  final dove = altrove.first.nome.isEmpty ? 'un altro dispositivo' : altrove.first.nome;
+  if (context.mounted) avviso(context, 'Mando a tk-clienti su $dove…');
+  try {
+    await (await coppiaNuvola()).manda(dati);
+    await ricordaCoppia(impostazioni, 'coppia_mandato', '$cosa → $dove');
+    if (context.mounted) avviso(context, 'Mandato a tk-clienti: lo trovi su $dove');
+  } catch (e) {
+    if (context.mounted) avviso(context, fraseErrore('Non sono riuscito a mandarlo a tk-clienti.', e));
+  }
 }
 
 Future<void> consigliaTkClienti(BuildContext context) async {
@@ -82,7 +76,8 @@ Future<void> consigliaTkClienti(BuildContext context) async {
       context,
       'Ti serve tk-clienti',
       'tk-clienti è l\'app dei preventivi: listino, clienti e PDF pronti da mandare. Con tutte e due installate '
-          'il preventivo finisce da solo nella cartella del cliente e diventa un conto da incassare.',
+          'il preventivo finisce da solo nella cartella del cliente e diventa un conto da incassare.\n\n'
+          'Se ce l\'hai su un altro dispositivo, collega Google Drive con la stessa email in tutte e due le app.',
       si: 'Installala',
       pericolo: false);
   if (si) await Coppia.store();
@@ -104,4 +99,113 @@ class PulsantePreventivo extends StatelessWidget {
               chiaro: true,
               onTap: () => faiPreventivo(context, c)),
         );
+}
+
+/// Impostazioni: dov'è tk-clienti, l'ultimo messaggio mandato e ricevuto, «Scaricala» se manca.
+class VociInCoppia extends StatelessWidget {
+  const VociInCoppia({super.key});
+
+  Widget _riga(IconData i, String titolo, String sotto) => ListTile(
+        leading: Icon(i, color: accento),
+        title: Text(titolo, style: const TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: Text(sotto, style: const TextStyle(color: grigio500, fontSize: 12.5)),
+      );
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<bool>(
+        future: Coppia.tkClientiInstallata(),
+        builder: (context, s) {
+          final qui = s.data ?? false;
+          final ora = DateTime.now().millisecondsSinceEpoch;
+          final altrove = impostazioni.drive ? CoppiaNuvola.presenze(impostazioni, ora: ora) : <Presenza>[];
+          final mandato = ricordoCoppia(impostazioni, 'coppia_mandato');
+          final ricevuto = ricordoCoppia(impostazioni, 'coppia_ricevuto');
+          return Column(children: [
+            _riga(
+                Icons.handshake_rounded,
+                qui ? 'tk-clienti è su questo telefono' : 'tk-clienti non è su questo telefono',
+                [
+                  if (impostazioni.drive)
+                    altrove.isEmpty ? 'Altri dispositivi: nessuno' : 'Altri dispositivi: ${descriviPresenze(altrove, ora)}'
+                  else
+                    'Collega Google Drive con la stessa email anche in tk-clienti: così si trovano pure su dispositivi diversi.',
+                ].join('\n')),
+            if (mandato != null) _riga(Icons.call_made_rounded, 'Ultimo mandato', '${mandato.$1}, ${dataOra(mandato.$2)}'),
+            if (ricevuto != null)
+              _riga(Icons.call_received_rounded, 'Ultimo ricevuto', '${ricevuto.$1}, ${dataOra(ricevuto.$2)}'),
+            if (!qui && altrove.isEmpty)
+              ListTile(
+                leading: const Icon(Icons.download_rounded, color: accento),
+                title: const Text('Scarica tk-clienti', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: const Text('L\'app dei preventivi: il PDF finisce da solo nella cartella del cliente',
+                    style: TextStyle(color: grigio500, fontSize: 12.5)),
+                trailing: const Icon(Icons.chevron_right_rounded, color: grigio300),
+                onTap: Coppia.store,
+              ),
+          ]);
+        },
+      );
+}
+
+/// In Home: quello che è arrivato da tk-clienti su un altro dispositivo. Toccandolo si apre, la X lo chiude.
+class RiquadroArrivo extends StatelessWidget {
+  const RiquadroArrivo({super.key});
+
+  Map<String, Object?> get _arrivo {
+    try {
+      final j = jsonDecode(impostazioni.coppiaLeggi('coppia_arrivo'));
+      return j is Map ? j.cast<String, Object?>() : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> _chiudi() async {
+    await impostazioni.coppiaScrivi('coppia_arrivo', '');
+    arrivoCoppia.value++;
+  }
+
+  Future<void> _apri(BuildContext context, Map<String, Object?> a) async {
+    final c = archivio.tutteCartelle.where((c) => c.uid == a['cartella'] && c.cestinata == 0).firstOrNull;
+    final n = archivio.tutteNote.where((n) => n.uid == a['nota'] && n.cestinata == 0).firstOrNull;
+    await _chiudi();
+    if (c == null || !context.mounted) return;
+    unawaited(vai(context, SchermataCartella(c.id)));
+    if (n != null) unawaited(vai(context, SchermataNota(n)));
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<int>(
+        valueListenable: arrivoCoppia,
+        builder: (context, _, _) {
+          final a = _arrivo;
+          final testo = '${a['testo'] ?? ''}';
+          if (testo.isEmpty) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+            child: Material(
+              color: accento.withValues(alpha: .10),
+              borderRadius: BorderRadius.circular(14),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => _apri(context, a),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 4, 10),
+                  child: Row(children: [
+                    const Icon(Icons.move_to_inbox_rounded, color: accento),
+                    const SizedBox(width: 10),
+                    Expanded(
+                        child: Text(testo,
+                            style: const TextStyle(color: navy, fontSize: 13.5, fontWeight: FontWeight.w700))),
+                    IconButton(
+                        tooltip: 'Chiudi',
+                        onPressed: _chiudi,
+                        icon: const Icon(Icons.close_rounded, color: grigio500, size: 20)),
+                  ]),
+                ),
+              ),
+            ),
+          );
+        },
+      );
 }

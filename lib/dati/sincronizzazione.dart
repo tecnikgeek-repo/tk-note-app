@@ -162,6 +162,7 @@ class Sincronizzatore {
           ..indirizzo = x.indirizzo
           ..creata = x.creata
           ..cestinata = x.cestinata
+          ..rifClienti = x.rifClienti
           ..agg = x.agg;
       } else {
         await a.scriviRiga(x);

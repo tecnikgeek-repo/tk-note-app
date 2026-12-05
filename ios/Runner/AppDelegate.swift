@@ -80,6 +80,8 @@ enum TkCoppia {
       case "store":
         if let u = URL(string: "https://apps.apple.com/it/app/id\(idStoreLa)") { UIApplication.shared.open(u) }
         result(true)
+      case "dispositivo":
+        result(UIDevice.current.model)
       default:
         result(FlutterMethodNotImplemented)
       }

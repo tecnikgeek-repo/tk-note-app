@@ -4,20 +4,40 @@ import 'dart:io';
 
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../app.dart';
 import 'archivio.dart';
+import 'coppia.dart';
+import 'coppia_nuvola.dart';
 import 'sincronizzazione.dart';
 
 const _permesso = ['https://www.googleapis.com/auth/drive.appdata'];
 const _web = '745771690031-vg4pp9ulm09r7tcj3klp2aupig44up0p.apps.googleusercontent.com';
 const _iphone = '745771690031-1h1ni2qq17qb5spvsumk9h5877pjarrd.apps.googleusercontent.com';
 
-/// Quello che il regista esegue quando Drive è collegato.
+String? _nome, _versione;
+
+/// La coppia con tk-clienti attraverso lo stesso spazio Google.
+Future<CoppiaNuvola> coppiaNuvola([Drive? d]) async {
+  _nome ??= await Coppia.nomeDispositivo();
+  _versione ??= (await PackageInfo.fromPlatform()).version;
+  return CoppiaNuvola(d ?? Drive(), impostazioni,
+      app: 'tk-note',
+      dispositivo: impostazioni.dispositivo,
+      nome: _nome!,
+      piattaforma: Coppia.piattaforma,
+      versione: _versione!,
+      temp: await getTemporaryDirectory());
+}
+
+/// Quello che il regista esegue quando Drive è collegato: i dati, poi la coppia (presenza e messaggi da tk-clienti).
 Future<void> sincronizzaDrive() async {
   final s = sincronizzatoreDrive(await getTemporaryDirectory());
   await s.esegui();
+  await (await coppiaNuvola(s.nuvola as Drive))
+      .giro((m) => arrivoDaNuvola(archivio, impostazioni, m, colore: impostazioni.coloreNuove));
   await impostazioni.impostaUltimaSync(adesso());
   await impostazioni.impostaAltri(s.altri, s.ultimoAltri?.millisecondsSinceEpoch ?? 0);
   if (impostazioni.driveAccount.isEmpty) {
@@ -75,7 +95,7 @@ class AccessoGoogle {
   }
 }
 
-class Drive implements Nuvola {
+class Drive implements Nuvola, CasellaCoppia {
   final _c = http.Client();
   String? _chiave;
   static const _api = 'https://www.googleapis.com/drive/v3/files';
@@ -160,4 +180,55 @@ class Drive implements Nuvola {
   @override
   Future<void> elimina(FileNuvola f) async =>
       (await _manda(() => http.Request('DELETE', Uri.parse('$_api/${f.id}')))).stream.drain<void>();
+
+  // ── coppia con tk-clienti: presenze e messaggi ──
+  @override
+  Future<List<FileCoppia>> elencoCoppia() async {
+    final out = <FileCoppia>[];
+    String? pagina;
+    do {
+      final u = Uri.parse(_api).replace(queryParameters: {
+        'spaces': 'appDataFolder',
+        'pageSize': '1000',
+        'q': "name contains 'presenza-' or name contains 'coppia-'",
+        'fields': 'nextPageToken,files(id,name,modifiedTime)',
+        'pageToken': ?pagina,
+      });
+      final j = jsonDecode(await (await _manda(() => http.Request('GET', u))).stream.bytesToString()) as Map;
+      for (final f in j['files'] as List) {
+        final nome = f['name'] as String;
+        if (nome.startsWith('presenza-') || nome.startsWith('coppia-')) {
+          out.add(FileCoppia(f['id'] as String, nome, DateTime.parse(f['modifiedTime'] as String)));
+        }
+      }
+      pagina = j['nextPageToken'] as String?;
+    } while (pagina != null);
+    return out;
+  }
+
+  @override
+  Future<List<int>> leggiCoppia(FileCoppia f) async =>
+      (await _manda(() => http.Request('GET', Uri.parse('$_api/${f.id}?alt=media')))).stream.toBytes();
+
+  @override
+  Future<void> caricaCoppia(String nome, List<int> dati, {FileCoppia? esistente}) async {
+    final t = File('${(await getTemporaryDirectory()).path}${Platform.pathSeparator}invio-${nuovoIdMessaggio()}');
+    await t.writeAsBytes(dati, flush: true);
+    try {
+      await carica(nome, t, esistente: esistente == null ? null : FileNuvola(esistente.id, nome, esistente.cambiato));
+    } finally {
+      if (t.existsSync()) await t.delete();
+    }
+  }
+
+  @override
+  Future<bool> eliminaCoppia(FileCoppia f) async {
+    try {
+      await (await _manda(() => http.Request('DELETE', Uri.parse('$_api/${f.id}')))).stream.drain<void>();
+      return true;
+    } on HttpException catch (e) {
+      if (e.message.endsWith('404')) return false;
+      rethrow;
+    }
+  }
 }

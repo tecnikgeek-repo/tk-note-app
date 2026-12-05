@@ -12,6 +12,7 @@ import '../tema.dart';
 import '../tk_pro.dart';
 import 'cartella.dart';
 import 'comuni.dart';
+import 'coppia.dart';
 import 'impostazioni.dart';
 import 'scheda.dart';
 
@@ -189,6 +190,7 @@ class _SchermataHomeState extends State<SchermataHome> {
                       : null,
                 ),
               ),
+              const RiquadroArrivo(),
               Expanded(
                 child: ListView(
                   key: PageStorageKey(_scheda),
