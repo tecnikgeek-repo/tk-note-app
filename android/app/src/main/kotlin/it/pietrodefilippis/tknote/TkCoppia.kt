@@ -21,15 +21,19 @@ object TkCoppia {
     private const val MASSIMO = 60L * 1024 * 1024
 
     private var canale: MethodChannel? = null
-    private var inAttesa: Map<String, Any?>? = null
+
+    /** Arrivati prima che l'app fosse pronta: in fila, mai uno al posto dell'altro (si perdeva il secondo). */
+    private val coda = mutableListOf<Map<String, Any?>>()
+    private var pronto = false
 
     fun registra(engine: FlutterEngine, a: Activity) {
-        inAttesa = leggi(a, a.intent) ?: inAttesa
+        pronto = false
+        leggi(a, a.intent)?.let { coda.add(it) }
         canale = MethodChannel(engine.dartExecutor.binaryMessenger, "tk-note/coppia").apply {
             setMethodCallHandler { call, result ->
                 when (call.method) {
                     "installata" -> result.success(installata(a, call.argument<String>("pacchetto") ?: TKCLIENTI))
-                    "iniziale" -> { result.success(inAttesa); inAttesa = null }
+                    "iniziale" -> { result.success(coda.toList()); coda.clear(); pronto = true }
                     "apri" -> result.success(apri(a, call.argument<Map<String, Any?>>("dati") ?: emptyMap()))
                     "store" -> { store(a, call.argument<String>("pacchetto") ?: TKCLIENTI); result.success(true) }
                     else -> result.notImplemented()
@@ -42,7 +46,7 @@ object TkCoppia {
     fun nuovo(a: Activity, i: Intent) {
         val m = leggi(a, i) ?: return
         val c = canale
-        if (c == null) inAttesa = m else c.invokeMethod("arrivato", m)
+        if (c != null && pronto) c.invokeMethod("arrivato", m) else coda.add(m)
     }
 
     fun installata(a: Activity, pacchetto: String) =
@@ -52,13 +56,10 @@ object TkCoppia {
     private fun leggi(a: Activity, i: Intent?): Map<String, Any?>? {
         if (i == null || i.action != QUI) return null
         i.action = null // letto una volta sola, anche se l'attività si ricrea
-        val m = mutableMapOf<String, Any?>(
-            "cosa" to i.getStringExtra("cosa"),
-            "cliente" to i.getStringExtra("cliente"),
-            "fattura" to i.getStringExtra("fattura"),
-            "importo" to i.getStringExtra("importo"),
-            "nome" to i.getStringExtra("nome"),
-        )
+        // tutti i campi di testo arrivati (cosa, cliente, nome, titolo, importo, fattura…): un elenco fisso
+        // perdeva quelli nuovi, come il titolo del conto
+        val m = mutableMapOf<String, Any?>()
+        i.extras?.keySet()?.forEach { k -> i.getStringExtra(k)?.let { m[k] = it } }
         @Suppress("DEPRECATION")
         val uri = (i.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri) ?: i.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
         if (uri != null) {

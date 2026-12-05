@@ -1,5 +1,6 @@
 // tk-note e tk-clienti in coppia: cosa succede quando arriva qualcosa da tk-clienti, il pulsante
 // «Fai un preventivo» della cartella del cliente e l'invito a installare l'altra app.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -39,8 +40,9 @@ Future<void> arrivoDaTkClienti(BuildContext context, Map<String, dynamic> m) asy
           f.deleteSync();
         } catch (_) {}
         if (!context.mounted) return;
-        await vai(context, SchermataCartella(c.id));
-        if (context.mounted) avviso(context, uguale != null ? 'Preventivo aggiornato in «${c.nome}»' : 'Preventivo messo in «${c.nome}»');
+        // senza aspettare che la cartella si chiuda: il prossimo arrivo in fila non resta bloccato
+        unawaited(vai(context, SchermataCartella(c.id)));
+        avviso(context, uguale != null ? 'Preventivo aggiornato in «${c.nome}»' : 'Preventivo messo in «${c.nome}»');
       case 'conto':
         final titolo = (m['titolo'] as String?)?.trim() ?? '';
         final importo = int.tryParse('${m['importo'] ?? ''}') ?? 0;
@@ -55,11 +57,10 @@ Future<void> arrivoDaTkClienti(BuildContext context, Map<String, dynamic> m) asy
               testo: Conto(fattura: (m['fattura'] as String?)?.trim() ?? '', importo: importo).testo,
             ));
         if (!context.mounted) return;
-        await vai(context, SchermataCartella(c.id));
-        if (!context.mounted) return;
-        await vai(context, SchermataNota(n));
+        unawaited(vai(context, SchermataCartella(c.id)));
+        unawaited(vai(context, SchermataNota(n)));
       default:
-        await vai(context, SchermataCartella(c.id));
+        unawaited(vai(context, SchermataCartella(c.id)));
     }
   } catch (e) {
     if (context.mounted) avviso(context, fraseErrore('Non sono riuscito a mettere in tk-note quello che è arrivato.', e));

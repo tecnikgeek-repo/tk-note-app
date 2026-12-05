@@ -49,19 +49,27 @@ void _chiediNota(int id) {
   if (_pronta) _apriNotaInAttesa();
 }
 
-// arrivato da tk-clienti prima che l'app fosse pronta: si gestisce appena c'è la home
-Map<String, dynamic>? _daTkClienti;
+// arrivati da tk-clienti: in fila, uno dopo l'altro, appena c'è la home (prima ne restava solo l'ultimo)
+final _daTkClienti = <Map<String, dynamic>>[];
+var _inLavoro = false;
 
 void _chiediDaTkClienti(Map<String, dynamic> m) {
-  _daTkClienti = m;
+  _daTkClienti.add(m);
   if (_pronta) _arrivoInAttesa();
 }
 
-void _arrivoInAttesa() {
-  final m = _daTkClienti, c = _navigatore.currentContext;
-  if (m == null || c == null) return;
-  _daTkClienti = null;
-  arrivoDaTkClienti(c, m);
+Future<void> _arrivoInAttesa() async {
+  if (_inLavoro) return;
+  _inLavoro = true;
+  try {
+    while (_daTkClienti.isNotEmpty) {
+      final c = _navigatore.currentContext;
+      if (c == null) return;
+      await arrivoDaTkClienti(c, _daTkClienti.removeAt(0));
+    }
+  } finally {
+    _inLavoro = false;
+  }
 }
 
 void _apriNotaInAttesa() {
