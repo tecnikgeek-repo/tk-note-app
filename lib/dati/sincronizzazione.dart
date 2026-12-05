@@ -117,10 +117,11 @@ class Sincronizzatore {
     fine?.call();
   }
 
-  /// Elimina tutto quello che tk-note tiene online.
+  /// Elimina tutto quello che tk-note tiene online: solo i suoi file. Lo spazio è comune con tk-clienti
+  /// (stesso progetto Google), quindi i file degli altri non si toccano.
   Future<void> svuota() async {
     for (final f in await nuvola.elenco()) {
-      await nuvola.elimina(f);
+      if (f.nome.startsWith('dati-') || f.nome.startsWith('doc-')) await nuvola.elimina(f);
     }
   }
 
