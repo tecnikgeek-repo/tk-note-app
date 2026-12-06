@@ -191,7 +191,7 @@ class AppNote extends StatelessWidget {
               behavior: HitTestBehavior.translucent,
               // iPhone: la tastiera non ha un tasto per chiuderla, si chiude toccando fuori dal campo
               onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-              child: figlio,
+              child: ColonnaTablet(child: figlio),
             );
             // il blocco sta SOPRA tutte le schermate: nemmeno una notifica lo scavalca
             final pronto = s.connectionState == ConnectionState.done && !s.hasError;
