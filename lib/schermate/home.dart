@@ -30,7 +30,7 @@ class SchermataHome extends StatefulWidget {
   State<SchermataHome> createState() => _SchermataHomeState();
 }
 
-class _SchermataHomeState extends State<SchermataHome> {
+class _SchermataHomeState extends State<SchermataHome> with WidgetsBindingObserver {
   late int _scheda = widget.scheda;
   int? _colore;
   String _cerca = '';
@@ -40,6 +40,8 @@ class _SchermataHomeState extends State<SchermataHome> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    archivio.archiviaScaduti();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final primoAvvio = !(proTk?.lic.benvenutoVisto ?? true);
       await benvenutoTk(context, righeExtra: const [
@@ -59,8 +61,17 @@ class _SchermataHomeState extends State<SchermataHome> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _campoCerca.dispose();
     super.dispose();
+  }
+
+  // si torna nell'app (magari il giorno dopo): via in Archivio i promemoria passati, e «Oggi» si rifà
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState stato) {
+    if (stato != AppLifecycleState.resumed) return;
+    archivio.archiviaScaduti();
+    if (mounted) setState(() {});
   }
 
   Future<void> _mostraCrash(String testo) => showDialog<void>(
@@ -210,7 +221,16 @@ class _SchermataHomeState extends State<SchermataHome> {
     final colori = tutte.map((n) => n.colore).toSet();
     if (_colore != null && !colori.contains(_colore)) _colore = null;
     final viste = tutte.where((n) => _colore == null || n.colore == _colore).toList();
+    // gli appuntamenti di oggi in evidenza, ripetuti compresi, in ordine d'orario
+    final ora = DateTime.now();
+    int minuti(Nota n) {
+      final d = DateTime.fromMillisecondsSinceEpoch(n.promemoria);
+      return d.hour * 60 + d.minute;
+    }
+    final oggi = [...tutte, ...archivio.archiviate].where((n) => cadeIl(n, ora)).toList()
+      ..sort((a, b) => minuti(a).compareTo(minuti(b)));
     return [
+      if (oggi.isNotEmpty) _Oggi(oggi),
       if (colori.length > 1)
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
@@ -388,6 +408,45 @@ class _SchermataHomeState extends State<SchermataHome> {
       ],
       if (note.isNotEmpty) ...[t('Note'), ...elencoNote(note)],
     ];
+  }
+}
+
+/// Il riquadro in cima alle note: gli appuntamenti di oggi.
+class _Oggi extends StatelessWidget {
+  const _Oggi(this.note);
+
+  final List<Nota> note;
+
+  @override
+  Widget build(BuildContext context) {
+    final giorno = DateFormat('EEEE d MMMM', 'it_IT').format(DateTime.now());
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+      decoration: BoxDecoration(
+        color: accento.withValues(alpha: .08),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: accento.withValues(alpha: .35), width: 1.5),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+          child: Row(children: [
+            const Icon(Icons.today_rounded, size: 20, color: accento),
+            const SizedBox(width: 8),
+            const Text('Oggi', style: TextStyle(color: accento, fontSize: 16, fontWeight: FontWeight.w800)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(giorno,
+                  overflow: TextOverflow.ellipsis, style: const TextStyle(color: grigio500, fontSize: 13)),
+            ),
+            Text(note.length == 1 ? '1 appuntamento' : '${note.length} appuntamenti',
+                style: const TextStyle(color: navy3, fontSize: 12, fontWeight: FontWeight.w700)),
+          ]),
+        ),
+        for (final n in note) RigaNota(n),
+      ]),
+    );
   }
 }
 

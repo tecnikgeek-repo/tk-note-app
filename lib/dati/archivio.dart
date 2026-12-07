@@ -310,6 +310,23 @@ class Archivio extends ChangeNotifier {
 
   // ── note ──
 
+  /// Le note con promemoria «una volta sola» vanno da sole in Archivio finito il loro giorno.
+  /// Quelle salvate dopo quel giorno (per esempio riprese dall'Archivio) restano dove sono.
+  Future<int> archiviaScaduti() async {
+    final ora = adesso();
+    var quante = 0;
+    for (final n in _note.values.toList()) {
+      if (n.promemoria == 0 || n.ripeti != Ripeti.mai || n.cestinata > 0 || n.archiviata) continue;
+      final g = DateTime.fromMillisecondsSinceEpoch(n.promemoria);
+      final fine = DateTime(g.year, g.month, g.day + 1).millisecondsSinceEpoch;
+      if (fine > ora || n.agg >= fine) continue;
+      n.archiviata = true;
+      await salvaNota(n, toccata: false);
+      quante++;
+    }
+    return quante;
+  }
+
   Future<Nota> salvaNota(Nota n, {bool toccata = true}) async {
     if (toccata) n.modificata = adesso();
     if (n.id == 0) n.creata = n.modificata = adesso();
