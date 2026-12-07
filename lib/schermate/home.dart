@@ -224,27 +224,34 @@ class _SchermataHomeState extends State<SchermataHome> {
             ]),
           ),
         ),
-      if (tutte.length > 1)
+      // l'ordine e l'Archivio a portata di mano, sulla prima schermata
+      if (tutte.length > 1 || archivio.archiviate.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
-          child: Material(
-            color: bianco,
-            borderRadius: BorderRadius.circular(12),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: _ordina,
-              child: SizedBox(
-                height: 40,
-                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          child: Row(children: [
+            if (tutte.length > 1)
+              Expanded(
+                child: _Tasto(onTap: _ordina, children: [
                   Icon(_icone[impostazioni.ordine], size: 17, color: grigio500),
                   const SizedBox(width: 6),
-                  Text(impostazioni.ordine.etichetta,
-                      style: const TextStyle(color: navy3, fontSize: 13, fontWeight: FontWeight.w700)),
+                  Flexible(
+                    child: Text(impostazioni.ordine.etichetta,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: navy3, fontSize: 13, fontWeight: FontWeight.w700)),
+                  ),
                   const Icon(Icons.arrow_drop_down_rounded, color: grigio500),
                 ]),
               ),
+            if (tutte.length > 1) const SizedBox(width: 8),
+            Expanded(
+              child: _Tasto(onTap: () => vai(context, const SchermataArchivio()), children: [
+                const Icon(Icons.archive_rounded, size: 17, color: grigio500),
+                const SizedBox(width: 6),
+                Text('Archivio${archivio.archiviate.isEmpty ? '' : ' (${archivio.archiviate.length})'}',
+                    style: const TextStyle(color: navy3, fontSize: 13, fontWeight: FontWeight.w700)),
+              ]),
             ),
-          ),
+          ]),
         ),
       if (viste.isEmpty)
         const StatoVuoto(Icons.sticky_note_2_rounded, 'Nessuna nota', 'Tocca + per scrivere la prima')
@@ -382,6 +389,28 @@ class _SchermataHomeState extends State<SchermataHome> {
       if (note.isNotEmpty) ...[t('Note'), ...elencoNote(note)],
     ];
   }
+}
+
+/// Tasto bianco della prima schermata (ordine, Archivio).
+class _Tasto extends StatelessWidget {
+  const _Tasto({required this.onTap, required this.children});
+
+  final VoidCallback onTap;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: bianco,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: SizedBox(
+            height: 40,
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: children),
+          ),
+        ),
+      );
 }
 
 class _Filtro extends StatelessWidget {
