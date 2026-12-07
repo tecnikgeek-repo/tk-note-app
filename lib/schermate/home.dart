@@ -33,6 +33,9 @@ class SchermataHome extends StatefulWidget {
 class _SchermataHomeState extends State<SchermataHome> with WidgetsBindingObserver {
   late int _scheda = widget.scheda;
   int? _colore;
+  // all'apertura si vedono solo le note di oggi (se ce ne sono); «Tutte le note» mostra il resto
+  bool _soloOggi = true;
+  DateTime _giornoVista = DateTime.now();
   String _cerca = '';
   final _campoCerca = TextEditingController();
   DateTime _giorno = DateTime.now(), _mese = DateTime.now();
@@ -71,6 +74,11 @@ class _SchermataHomeState extends State<SchermataHome> with WidgetsBindingObserv
   void didChangeAppLifecycleState(AppLifecycleState stato) {
     if (stato != AppLifecycleState.resumed) return;
     archivio.archiviaScaduti();
+    final ora = DateTime.now();
+    if (!DateUtils.isSameDay(ora, _giornoVista)) {
+      _giornoVista = ora;
+      _soloOggi = true; // un giorno nuovo: di nuovo solo le note di oggi
+    }
     if (mounted) setState(() {});
   }
 
@@ -229,14 +237,42 @@ class _SchermataHomeState extends State<SchermataHome> with WidgetsBindingObserv
     }
     final oggi = [...tutte, ...archivio.archiviate].where((n) => cadeIl(n, ora)).toList()
       ..sort((a, b) => minuti(a).compareTo(minuti(b)));
+    if (_soloOggi && oggi.isNotEmpty) {
+      return [
+        _Oggi(oggi),
+        Row(children: [
+          Expanded(
+            child: _Tasto(onTap: () => setState(() => _soloOggi = false), children: [
+              const Icon(Icons.sticky_note_2_rounded, size: 17, color: grigio500),
+              const SizedBox(width: 6),
+              Text('Tutte le note (${tutte.length})',
+                  style: const TextStyle(color: navy3, fontSize: 13, fontWeight: FontWeight.w700)),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _Tasto(onTap: () => vai(context, const SchermataArchivio()), children: [
+              const Icon(Icons.archive_rounded, size: 17, color: grigio500),
+              const SizedBox(width: 6),
+              Text('Archivio${archivio.archiviate.isEmpty ? '' : ' (${archivio.archiviate.length})'}',
+                  style: const TextStyle(color: navy3, fontSize: 13, fontWeight: FontWeight.w700)),
+            ]),
+          ),
+        ]),
+      ];
+    }
     return [
-      if (oggi.isNotEmpty) _Oggi(oggi),
-      if (colori.length > 1)
+      if (colori.length > 1 || oggi.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: SizedBox(
             height: 36,
             child: ListView(scrollDirection: Axis.horizontal, children: [
+              if (oggi.isNotEmpty)
+                _Filtro('Oggi (${oggi.length})', accento, false, () => setState(() {
+                      _soloOggi = true;
+                      _colore = null;
+                    })),
               _Filtro('Tutte', null, _colore == null, () => setState(() => _colore = null)),
               for (var i = 0; i < coloriNota.length; i++)
                 if (colori.contains(i))
