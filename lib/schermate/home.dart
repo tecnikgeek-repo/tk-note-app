@@ -165,7 +165,11 @@ class _SchermataHomeState extends State<SchermataHome> with WidgetsBindingObserv
               ),
               child: NavigationBar(
                 selectedIndex: _scheda,
-                onDestinationSelected: (i) => setState(() => _scheda = i),
+                onDestinationSelected: (i) => setState(() {
+                  // il calendario si apre sempre sul mese di oggi
+                  if (i == 2 && _scheda != 2) _vaiAOggi();
+                  _scheda = i;
+                }),
                 destinations: const [
                   NavigationDestination(icon: Icon(Icons.sticky_note_2_rounded), label: 'Note'),
                   NavigationDestination(icon: Icon(Icons.folder_shared_rounded), label: 'Cartelle'),
@@ -343,6 +347,12 @@ class _SchermataHomeState extends State<SchermataHome> with WidgetsBindingObserv
         child: Icon(i, color: navy, size: 20),
       );
 
+  void _vaiAOggi() {
+    final o = DateTime.now();
+    _giorno = o;
+    _mese = o;
+  }
+
   List<Widget> _calendario() {
     final note = archivio.note.where((n) => n.promemoria > 0).toList();
     final oggi = note.where((n) => cadeIl(n, _giorno)).toList()
@@ -402,6 +412,20 @@ class _SchermataHomeState extends State<SchermataHome> with WidgetsBindingObserv
           ),
         ),
       ),
+      // torna al giorno di oggi da qualsiasi mese
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Center(
+            child: SizedBox(
+              width: 160,
+              child: _Tasto(onTap: () => setState(_vaiAOggi), children: const [
+                Icon(Icons.today_rounded, size: 17, color: accento),
+                SizedBox(width: 6),
+                Text('Oggi', style: TextStyle(color: navy3, fontSize: 13, fontWeight: FontWeight.w700)),
+              ]),
+            ),
+          ),
+        ),
       const SizedBox(height: 16),
       if (oggi.isEmpty)
         const StatoVuoto(Icons.event_available_rounded, 'Nessun promemoria', 'Tocca + per aggiungerne uno a questo giorno')
