@@ -1,5 +1,6 @@
 // Dentro una cartella: sottocartelle, note, liste e documenti (PDF, Excel…). Dati del cliente.
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../app.dart';
 import '../dati/formati.dart';
@@ -56,6 +57,107 @@ Future<void> aggiungi(BuildContext context, int? cartella) async {
       await aggiungiDocumenti(context, cartella!, estensioni: const ['xls', 'xlsx', 'xlsm', 'ods', 'csv']);
     case 'file':
       await aggiungiDocumenti(context, cartella!);
+  }
+}
+
+/// L'intestazione completa del cliente, pronta da mandare (con il link alla posizione sulla mappa).
+String testoCliente(Cartella c) => [
+      c.nome,
+      if (c.indirizzo.isNotEmpty) 'Indirizzo: ${c.indirizzo}',
+      if (c.telefono.isNotEmpty) 'Telefono: ${c.telefono}',
+      if (c.email.isNotEmpty) 'Email: ${c.email}',
+      if (c.indirizzo.isNotEmpty)
+        'Posizione: ${Uri.https('www.google.com', '/maps/search/', {'api': '1', 'query': c.indirizzo.replaceAll(RegExp(r'\s+'), ' ')})}',
+    ].join('\n');
+
+/// Tutti i dati del cliente in WhatsApp, email, SMS… (per mandare una squadra sul posto).
+Future<void> condividiCliente(BuildContext context, Cartella c) async {
+  try {
+    await SharePlus.instance.share(ShareParams(text: testoCliente(c), subject: c.nome));
+  } catch (e) {
+    if (context.mounted) avviso(context, fraseErrore('Non sono riuscito a condividere i dati del cliente.', e));
+  }
+}
+
+/// Più documenti insieme (per esempio le foto delle attrezzature): si spuntano e partono tutti nella stessa mail.
+Future<void> condividiDocumenti(BuildContext context, List<Documento> documenti, {String oggetto = ''}) async {
+  final scelti = {for (final d in documenti) d.id};
+  final ok = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (f) => StatefulBuilder(
+      builder: (f, aggiorna) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(f).size.height * .8),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 0, 20, 4),
+              child: Text('Invia i documenti', style: TextStyle(color: navy, fontSize: 18, fontWeight: FontWeight.w800)),
+            ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text('Spunta quelli da mandare: partono tutti insieme, per email, WhatsApp o dove scegli.',
+                  style: TextStyle(color: grigio500, fontSize: 13.5)),
+            ),
+            CheckboxListTile(
+              value: scelti.length == documenti.length,
+              activeColor: accento,
+              title: const Text('Tutti', style: TextStyle(fontWeight: FontWeight.w800)),
+              onChanged: (v) => aggiorna(() {
+                scelti.clear();
+                if (v == true) scelti.addAll(documenti.map((d) => d.id));
+              }),
+            ),
+            const Divider(height: 1),
+            Flexible(
+              child: ListView(shrinkWrap: true, children: [
+                for (final d in documenti)
+                  CheckboxListTile(
+                    value: scelti.contains(d.id),
+                    activeColor: accento,
+                    secondary: Icon(aspettoDoc(d.tipo).$1, color: aspettoDoc(d.tipo).$2),
+                    title: Text(d.nome, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(dimensione(d.dimensione)),
+                    onChanged: (v) => aggiorna(() => v == true ? scelti.add(d.id) : scelti.remove(d.id)),
+                  ),
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+              child: BottoneTk(
+                testo: scelti.isEmpty ? 'Spunta almeno un documento' : 'Condividi (${scelti.length})',
+                icona: Icons.share_rounded,
+                onTap: scelti.isEmpty ? null : () => Navigator.pop(f, true),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    ),
+  );
+  if (ok != true) return;
+  final x = documenti.where((d) => scelti.contains(d.id)).toList();
+  // due documenti con lo stesso nome: «foto (2).jpg», così la mail non ne perde uno
+  final usati = <String>{}, nomi = <String>[];
+  for (final d in x) {
+    var n = d.nome;
+    final punto = n.lastIndexOf('.');
+    final (base, est) = punto > 0 ? (n.substring(0, punto), n.substring(punto)) : (n, '');
+    for (var i = 2; usati.contains(n.toLowerCase()); i++) {
+      n = '$base ($i)$est';
+    }
+    usati.add(n.toLowerCase());
+    nomi.add(n);
+  }
+  try {
+    await SharePlus.instance.share(ShareParams(
+      files: [for (final d in x) XFile(archivio.fileDi(d).path)],
+      fileNameOverrides: nomi,
+      subject: oggetto.isEmpty ? null : oggetto,
+    ));
+  } catch (e) {
+    if (context.mounted) avviso(context, fraseErrore('Non sono riuscito a condividere i documenti.', e));
   }
 }
 
@@ -153,6 +255,9 @@ class SchermataCartella extends StatelessWidget {
                                     context,
                                     uriMappa(c.indirizzo),
                                     'la mappa')),
+                          // tutta l'intestazione insieme: per mandare una squadra dal cliente
+                          _Contatto(Icons.share_rounded, 'Condividi i dati del cliente', 'Invia',
+                              () => condividiCliente(context, c)),
                         ]),
                       ),
                       const SizedBox(height: 16),
@@ -167,7 +272,8 @@ class SchermataCartella extends StatelessWidget {
                       const SizedBox(height: 8),
                     ],
                     if (doc.isNotEmpty) ...[
-                      _Titolo('Documenti', doc.length),
+                      _Titolo('Documenti', doc.length,
+                          azione: ('Invia', () => condividiDocumenti(context, doc, oggetto: c.nome))),
                       for (final x in doc) RigaDocumento(x),
                       const SizedBox(height: 8),
                     ],
@@ -185,14 +291,29 @@ class SchermataCartella extends StatelessWidget {
 }
 
 class _Titolo extends StatelessWidget {
-  const _Titolo(this.testo, this.n);
+  const _Titolo(this.testo, this.n, {this.azione});
   final String testo;
   final int n;
+  final (String, VoidCallback)? azione;
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
-        child: Row(children: [TitoloSezione(testo), const Spacer(), TitoloSezione('$n')]),
+        padding: EdgeInsets.fromLTRB(4, azione == null ? 2 : 0, 4, azione == null ? 8 : 4),
+        child: Row(children: [
+          TitoloSezione(testo),
+          if (azione == null) ...[const Spacer(), TitoloSezione('$n')] else ...[
+            const SizedBox(width: 6),
+            TitoloSezione('$n'),
+            const Spacer(),
+          ],
+          if (azione != null)
+            TextButton.icon(
+              onPressed: azione!.$2,
+              style: TextButton.styleFrom(foregroundColor: accentoScuro, visualDensity: VisualDensity.compact),
+              icon: const Icon(Icons.share_rounded, size: 17),
+              label: Text(azione!.$1, style: const TextStyle(fontWeight: FontWeight.w800)),
+            ),
+        ]),
       );
 }
 
