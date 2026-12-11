@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -469,6 +470,52 @@ Future<void> aggiungiDocumenti(BuildContext context, int cartella, {List<String>
   } catch (e) {
     if (context.mounted) avviso(context, fraseErrore('Non sono riuscito ad aggiungere il documento.', e));
   }
+}
+
+/// Scatta una foto (per esempio l'etichetta di un'attrezzatura) e la mette subito nella cartella; poi se ne può
+/// fare un'altra, senza passare dalla galleria del telefono.
+Future<void> fotografa(BuildContext context, int cartella) async {
+  var fatte = 0;
+  try {
+    while (context.mounted) {
+      final f = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 85, maxWidth: 2560, maxHeight: 2560);
+      if (f == null || !context.mounted) break;
+      final o = DateTime.now();
+      String due(int n) => n.toString().padLeft(2, '0');
+      final punto = f.name.lastIndexOf('.');
+      final est = punto > 0 ? f.name.substring(punto).toLowerCase() : '.jpg';
+      final nome = 'Foto ${due(o.day)}-${due(o.month)}-${o.year} ${due(o.hour)}.${due(o.minute)}.${due(o.second)}$est';
+      await archivio.aggiungiDocumento(cartella, nome, f.openRead());
+      fatte++;
+      try {
+        File(f.path).deleteSync();
+      } catch (_) {}
+      if (!context.mounted) break;
+      final altra = await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(
+          title: const Text('Foto salvata nella cartella'),
+          content: Text(fatte == 1 ? 'Vuoi farne un\'altra?' : 'Ne hai salvate $fatte. Vuoi farne un\'altra?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Basta così')),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: accento),
+              onPressed: () => Navigator.pop(d, true),
+              icon: const Icon(Icons.photo_camera_rounded),
+              label: const Text('Un\'altra foto'),
+            ),
+          ],
+        ),
+      );
+      if (altra != true) break;
+    }
+  } catch (e) {
+    if (context.mounted) {
+      avviso(context, fraseErrore('Non sono riuscito a fare la foto. Controlla che tk-note possa usare la fotocamera.', e));
+    }
+    return;
+  }
+  if (fatte > 1 && context.mounted) avviso(context, '$fatte foto salvate nella cartella');
 }
 
 /// Fotografa un documento, anche di più pagine, e lo mette nella cartella come PDF.

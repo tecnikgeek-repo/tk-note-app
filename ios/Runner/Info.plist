@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Serve per scansionare i documenti e salvarli come PDF nella cartella.</string>
+	<string>Serve per fotografare e scansionare i documenti e salvarli nella cartella.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Serve per aprire tk-note e le note protette con il volto.</string>
 	<key>LSApplicationQueriesSchemes</key>
