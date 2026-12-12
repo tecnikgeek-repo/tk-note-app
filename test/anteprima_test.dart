@@ -16,7 +16,11 @@ import 'package:tknote/dati/impostazioni.dart';
 import 'package:tknote/dati/lettura.dart';
 import 'package:tknote/dati/modelli.dart';
 import 'package:tknote/dati/scrittura.dart';
+import 'package:tknote/dati/scheda.dart';
+import 'package:tknote/schermate/accettazione.dart';
+import 'package:tknote/schermate/attivita.dart';
 import 'package:tknote/schermate/cartella.dart';
+import 'package:tknote/schermate/stampa.dart';
 import 'package:tknote/schermate/home.dart';
 import 'package:tknote/schermate/impostazioni.dart';
 import 'package:tknote/schermate/lettore.dart';
@@ -138,6 +142,31 @@ void main() {
     await _scatta(t, const SchermataAvvio(), '11-avvio');
     await _scatta(t, SchermataNota(conto), '12-conto');
     await _scatta(t, SchermataModificaFoglio(foglio, spese), '13-foglio-modifica');
+    // accettazione (officina) e intestazione dell'attività
+    await t.runAsync(() async {
+      await impostazioni.impostaSettore('auto');
+      await impostazioni.salvaIntestazione({
+        'ragioneSociale': 'Officina Esempio', 'indirizzo': 'Via di Prova 10', 'cap': '80100', 'citta': 'Napoli',
+        'provincia': 'NA', 'piva': '01234567890', 'telefono': '000 0000000', 'email': 'officina@example.com',
+        'noteFooter': 'I ricambi sostituiti restano a disposizione del cliente per 7 giorni.',
+      });
+      cliente.campi = 'Targa: AB123CD\nModello: Fiat Panda\nKm: 125.000';
+      await archivio.salvaCartella(cliente);
+    });
+    await _scatta(t, const SchermataAccettazione(), '15-accettazione');
+    await _scatta(t, SchermataAccettazione(cartella: cliente), '16-accettazione-cliente');
+    await _scatta(t, const SchermataAttivita(), '17-attivita');
+    await _scatta(t, SchermataCartella(cliente.id), '18-cliente-con-dati');
+    await _scatta(t, SchermataModificaCartella(cartella: cliente), '19-modifica-cliente');
+    await t.runAsync(() async {
+      final s = Scheda.daModello(modelliPronti.firstWhere((m) => m.id == 'auto'))
+        ..nome = 'Accettazione · Manutenzione auto'
+        ..campi = [Campo('Targa', 'AB123CD'), Campo('Modello', 'Fiat Panda'), Campo('Km', '125.000')]
+        ..righe = [RigaScheda(testi: ['', 'Tagliando']), RigaScheda(testi: ['', 'Controllo freni'])];
+      final pdf = await pdfDaScheda(s, cliente: 'Bar Esempio', contatti: ['000 0000000']);
+      Directory('build/anteprime').createSync(recursive: true);
+      File('build/anteprime/20-accettazione.pdf').writeAsBytesSync(pdf);
+    });
     await _scatta(t, SchermataDocumento(foglio), '14-foglio-cerca', prima: () async {
       // il foglio si legge in un altro isolato: si aspetta davvero, finché compare
       for (var i = 0; i < 50 && find.text('Benzina furgone').evaluate().isEmpty; i++) {
@@ -158,6 +187,36 @@ void main() {
     await _scatta(t, SchermataNota(conto), 's-conto');
     await _scatta(t, SchermataModificaFoglio(foglio, spese), 's-foglio-modifica');
     await _scatta(t, const SchermataHome(scheda: 2), 's-calendario');
+  });
+
+  testWidgets('accettazione: crea il cliente con i suoi dati e la scheda nella sua cartella', (t) async {
+    t.view.physicalSize = const Size(390, 1400);
+    t.view.devicePixelRatio = 1;
+    await t.runAsync(() => impostazioni.impostaSettore('auto'));
+    await t.pumpWidget(MaterialApp(home: const SchermataAccettazione()));
+    await t.pump(const Duration(milliseconds: 300));
+    await t.enterText(find.widgetWithText(TextField, 'Nome e cognome'), 'Giulia Verdi');
+    await t.enterText(find.widgetWithText(TextField, 'Telefono'), '333 7654321');
+    await t.enterText(find.widgetWithText(TextField, 'Targa'), 'ZZ999ZZ');
+    await t.enterText(find.widgetWithText(TextField, 'Km'), '80.000');
+    await t.enterText(find.byType(TextField).last, 'Tagliando\nCambio gomme');
+    await t.runAsync(() async {
+      await t.tap(find.text('Salva e apri la scheda'));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
+    await t.pump(const Duration(milliseconds: 300));
+    final c = archivio.tutteCartelle.firstWhere((x) => x.nome == 'Giulia Verdi');
+    expect(c.cliente, isTrue);
+    expect(c.telefono, '333 7654321');
+    expect(c.campi, contains('Targa: ZZ999ZZ'));
+    expect(c.campi, contains('Km: 80.000'));
+    final n = archivio.tutteNote.firstWhere((x) => x.cartella == c.id && x.scheda);
+    final s = Scheda.daTesto(n.testo);
+    expect(s.accettazione, isTrue);
+    expect(s.campi.firstWhere((x) => x.nome == 'Targa').valore, 'ZZ999ZZ');
+    expect(s.righe.map((r) => r.testi.join(' ').trim()), ['Tagliando', 'Cambio gomme']);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 2));
   });
 
   testWidgets('scrivere una nota la salva una volta sola', (t) async {

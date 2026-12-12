@@ -16,9 +16,13 @@ class Cartella {
     this.creata = 0,
     this.cestinata = 0,
     this.rifClienti = '',
+    this.campi = '',
   });
 
   int id;
+
+  /// Gli altri dati del cliente (Vettura, Targa, Km…), righe «Nome: valore»: vedi campi_cliente.dart.
+  String campi;
 
   /// uid del cliente legato in tk-clienti (coppia); vuoto = non ancora legata.
   String rifClienti;
@@ -52,6 +56,7 @@ class Cartella {
         creata: m['creata'] as int,
         cestinata: m['cestinata'] as int,
         rifClienti: m['rif_clienti'] as String? ?? '',
+        campi: m['campi'] as String? ?? '',
       );
 
   Map<String, Object?> get mappa => {
@@ -68,6 +73,7 @@ class Cartella {
         'creata': creata,
         'cestinata': cestinata,
         'rif_clienti': rifClienti,
+        'campi': campi,
       };
 }
 

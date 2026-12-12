@@ -15,6 +15,7 @@ import 'cartella_drive.dart';
 import '../dati/formati.dart';
 import '../dati/modelli.dart';
 import '../tema.dart';
+import 'attivita.dart';
 import 'comuni.dart';
 import 'coppia.dart';
 import 'sicurezza.dart';
@@ -295,6 +296,13 @@ class _SchermataImpostazioniState extends State<SchermataImpostazioni> {
                 ]),
                 _card('Schede lavori', Icons.handyman_rounded,
                     'Le schede dei lavori con i campi del tuo settore, da stampare o mandare in PDF.', [
+                  _voce(Icons.storefront_rounded, 'La tua attività',
+                      impostazioni.intestazione['ragioneSociale']!.isEmpty
+                          ? 'L\'intestazione da stampare sulle schede'
+                          : impostazioni.intestazione['ragioneSociale'], () async {
+                    await vai(context, const SchermataAttivita());
+                    _ridisegna();
+                  }),
                   _voce(iconaSettore(modelloScelto?.icona ?? 'lavoro'), 'Settore: ${modelloScelto?.settore ?? 'da scegliere'}',
                       'I campi già pronti per le schede nuove', () async {
                     await scegliSettore(context);

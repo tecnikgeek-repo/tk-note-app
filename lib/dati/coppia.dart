@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'archivio.dart';
+import 'campi_cliente.dart';
 import 'conto.dart';
 import 'coppia_nuvola.dart';
 import 'modelli.dart';
@@ -23,9 +24,11 @@ class ClienteCoppia {
     this.telefono = '',
     this.email = '',
     this.indirizzo = '',
+    this.campi = '',
   });
 
-  String uid, rif, nome, telefono, email, indirizzo;
+  /// [campi] = gli altri dati del cliente, righe «Nome: valore» (vedi campi_cliente.dart).
+  String uid, rif, nome, telefono, email, indirizzo, campi;
 
   factory ClienteCoppia.daJson(String? t) {
     try {
@@ -38,6 +41,7 @@ class ClienteCoppia {
         telefono: s('telefono'),
         email: s('email'),
         indirizzo: s('indirizzo'),
+        campi: s('campi'),
       );
     } catch (_) {
       return ClienteCoppia();
@@ -51,6 +55,7 @@ class ClienteCoppia {
     telefono: c.telefono,
     email: c.email,
     indirizzo: c.indirizzo,
+    campi: c.campi,
   );
 
   factory ClienteCoppia.daMappa(Map<String, String> m) => ClienteCoppia(
@@ -60,6 +65,7 @@ class ClienteCoppia {
     telefono: m['telefono'] ?? '',
     email: m['email'] ?? '',
     indirizzo: m['indirizzo'] ?? '',
+    campi: m['campi'] ?? '',
   );
 
   Map<String, String> get mappa => {
@@ -69,6 +75,7 @@ class ClienteCoppia {
     'telefono': telefono,
     'email': email,
     'indirizzo': indirizzo,
+    'campi': campi,
   };
 
   String get json => jsonEncode(mappa);
@@ -96,6 +103,7 @@ Future<Cartella> cartellaDelCliente(Archivio a, ClienteCoppia c) async {
         telefono: c.telefono,
         email: c.email,
         indirizzo: c.indirizzo,
+        campi: scriviCampi(leggiCampi(c.campi)),
         rifClienti: c.uid,
       ),
     );
@@ -170,12 +178,21 @@ Future<Cartella> _completaCartella(Archivio a, Cartella trovata, ClienteCoppia c
     trovata.indirizzo = c.indirizzo;
     cambiata = true;
   }
+  final campi = completaCampi(trovata.campi, c.campi);
+  if (campi != scriviCampi(leggiCampi(trovata.campi))) {
+    trovata.campi = campi;
+    cambiata = true;
+  }
   return cambiata ? a.salvaCartella(trovata) : trovata;
 }
 
 /// La rubrica di tk-note per il giro nello spazio Google: le cartelle dei clienti (non cestinate né nascoste)
 /// vanno in tk-clienti, i clienti di tk-clienti diventano cartelle qui (quelli cancellati qui non tornano).
-RubricaCoppia rubricaTkNote(Archivio a) => RubricaCoppia(
+RubricaCoppia rubricaTkNote(Archivio a, {Map<String, String> Function()? intestazione,
+        Future<void> Function(Map<String, String>)? nuovaIntestazione}) =>
+    RubricaCoppia(
+  intestazione: intestazione,
+  nuovaIntestazione: nuovaIntestazione,
   mia: () => [
     for (final c in a.tutteCartelle)
       if (c.cliente && c.cestinata == 0 && c.uid.isNotEmpty && !a.cartellaNascosta(c.id))

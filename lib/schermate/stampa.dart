@@ -126,8 +126,37 @@ Future<void> salvaCopia(BuildContext context, Documento d) async {
 }
 
 /// Una scheda lavori in un PDF A4, da stampare o mandare al cliente: testata, righe, totale, note.
-Future<Uint8List> pdfDaScheda(Scheda s, {String cliente = '', List<String> contatti = const []}) async {
+/// L'intestazione dell'attività in righe da stampare: il nome, poi indirizzo, P. IVA, contatti. Vuota = niente.
+(String, List<String>) righeIntestazione(Map<String, String> i) {
+  String v(String k) => (i[k] ?? '').trim();
+  final luogo = [v('cap'), v('citta'), if (v('provincia').isNotEmpty) '(${v('provincia')})'].where((x) => x.isNotEmpty).join(' ');
+  final fiscali = [
+    if (v('piva').isNotEmpty) 'P. IVA ${v('piva')}',
+    if (v('codiceFiscale').isNotEmpty && v('codiceFiscale') != v('piva')) 'C.F. ${v('codiceFiscale')}',
+  ].join(' · ');
+  final contatti = [
+    if (v('telefono').isNotEmpty) 'Tel. ${v('telefono')}',
+    v('email'),
+    v('sito'),
+  ].where((x) => x.isNotEmpty).join(' · ');
+  return (
+    v('ragioneSociale'),
+    [
+      [v('indirizzo'), luogo].where((x) => x.isNotEmpty).join(', '),
+      fiscali,
+      contatti,
+      if (v('pec').isNotEmpty) 'PEC ${v('pec')}',
+    ].where((x) => x.isNotEmpty).toList(),
+  );
+}
+
+Future<Uint8List> pdfDaScheda(Scheda s,
+    {String cliente = '', List<String> contatti = const [], Map<String, String>? intestazione}) async {
   final doc = pw.Document(theme: await _tema(), title: s.nome);
+  final dati = intestazione ?? impostazioni.intestazione;
+  final (attivita, righeAttivita) = righeIntestazione(dati);
+  final piede = [if ((dati['iban'] ?? '').trim().isNotEmpty) 'IBAN ${dati['iban']!.trim()}', (dati['noteFooter'] ?? '').trim()]
+      .where((r) => r.isNotEmpty);
   final navyPdf = PdfColor.fromInt(0xFF0F172A);
   final accentoPdf = PdfColor.fromInt(0xFFEA580C);
   final grigio = PdfColor.fromInt(0xFFCBD5E1);
@@ -146,6 +175,15 @@ Future<Uint8List> pdfDaScheda(Scheda s, {String cliente = '', List<String> conta
         alignment: pw.Alignment.centerRight,
         child: pw.Text('${c.pageNumber} / ${c.pagesCount}', style: const pw.TextStyle(fontSize: 8))),
     build: (_) => [
+      // intestazione dell'attività (Impostazioni → La tua attività)
+      if (attivita.isNotEmpty || righeAttivita.isNotEmpty) ...[
+        pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+          if (attivita.isNotEmpty)
+            pw.Text(attivita, style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, color: navyPdf)),
+          for (final r in righeAttivita) pw.Text(r, style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700)),
+        ]),
+        pw.Container(height: .6, color: grigio, margin: const pw.EdgeInsets.only(top: 8, bottom: 14)),
+      ],
       pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
         pw.Expanded(
           child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
@@ -216,6 +254,21 @@ Future<Uint8List> pdfDaScheda(Scheda s, {String cliente = '', List<String> conta
         pw.Text('NOTE', style: pw.TextStyle(fontSize: 8, color: PdfColors.grey600, fontWeight: pw.FontWeight.bold)),
         pw.SizedBox(height: 3),
         pw.Text(s.note.trim(), style: const pw.TextStyle(fontSize: 10, lineSpacing: 2)),
+      ],
+      // l'accettazione si firma: il cliente lascia il veicolo (o l'oggetto) per i lavori scritti sopra
+      if (s.accettazione) ...[
+        pw.SizedBox(height: 36),
+        pw.Row(mainAxisAlignment: pw.MainAxisAlignment.end, children: [
+          pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.center, children: [
+            pw.Container(width: 200, height: .6, color: navyPdf),
+            pw.SizedBox(height: 4),
+            pw.Text('Firma del cliente per accettazione', style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700)),
+          ]),
+        ]),
+      ],
+      for (final r in piede) ...[
+        pw.SizedBox(height: 14),
+        pw.Text(r, style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700)),
       ],
     ],
   ));

@@ -106,6 +106,9 @@ class Scheda {
 
   int get totale => righe.fold(0, (a, r) => a + r.importo);
 
+  /// Scheda nata da «Nuova accettazione»: nel PDF c'è lo spazio per la firma del cliente.
+  bool get accettazione => nome.trim().toLowerCase().startsWith('accettazione');
+
   /// Il primo campo compilato (la targa, il dispositivo…): dice di cosa è la scheda, nella cartella.
   String get oggetto => campi.where((c) => c.valore.trim().isNotEmpty).map((c) => c.valore.trim()).firstOrNull ?? '';
 

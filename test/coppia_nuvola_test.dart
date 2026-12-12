@@ -327,4 +327,47 @@ void main() {
     expect(s.nomi.where((n) => n.startsWith('coppia-rubrica-')).toSet(),
         {'coppia-rubrica-tk-clienti.json', 'coppia-rubrica-tk-note.json'});
   });
+
+  test('rubrica: l\'intestazione più recente passa fra le app e fra i dispositivi, e i dati del cliente viaggiano', () async {
+    final s = _Spazio();
+    final memorie = {'tk-clienti': _Memoria(), 'tk-note': _Memoria(), 'altro': _Memoria()};
+    final intest = {
+      'tk-clienti': {'ragioneSociale': 'Officina Vecchia', 'agg': '100'},
+      'tk-note': {'ragioneSociale': '', 'agg': '0'},
+      'altro': {'ragioneSociale': '', 'agg': '0'},
+    };
+    final cartelle = <Map<String, String>>[];
+    RubricaCoppia rubrica(String chi, List<Map<String, String>> mie) => RubricaCoppia(
+          mia: () => mie,
+          arriva: (x, {required nuovo}) async {
+            if (nuovo) mie.add({...x});
+          },
+          intestazione: () => intest[chi]!,
+          nuovaIntestazione: (i) async => intest[chi] = i,
+        );
+    Future<void> giro(String chi, String app, List<Map<String, String>> mie) async {
+      s.ora += 60000;
+      await _disp(s, memorie[chi]!, app, chi, chi).giro((_) async {}, rubrica: rubrica(chi, mie));
+    }
+
+    final clienti = <Map<String, String>>[
+      {'uid': 'c1', 'rif': '', 'nome': 'Mario Rossi', 'telefono': '', 'email': '', 'indirizzo': '', 'campi': 'Targa: AB123CD\nKm: 125000'}
+    ];
+    await giro('tk-clienti', 'tk-clienti', clienti);
+    await giro('tk-note', 'tk-note', cartelle);
+    expect(intest['tk-note']!['ragioneSociale'], 'Officina Vecchia');
+    expect(cartelle.single['campi'], 'Targa: AB123CD\nKm: 125000');
+    // cambiata in tk-note dopo: arriva in tk-clienti e sull'altro telefono di tk-clienti
+    intest['tk-note'] = {'ragioneSociale': 'Officina Nuova', 'agg': '200'};
+    await giro('tk-note', 'tk-note', cartelle);
+    await giro('tk-clienti', 'tk-clienti', clienti);
+    await giro('altro', 'tk-clienti', <Map<String, String>>[]);
+    expect(intest['tk-clienti']!['ragioneSociale'], 'Officina Nuova');
+    expect(intest['altro']!['ragioneSociale'], 'Officina Nuova');
+    // una più vecchia non vince
+    intest['altro'] = {'ragioneSociale': 'Vecchissima', 'agg': '50'};
+    await giro('altro', 'tk-clienti', <Map<String, String>>[]);
+    await giro('tk-note', 'tk-note', cartelle);
+    expect(intest['tk-note']!['ragioneSociale'], 'Officina Nuova');
+  });
 }

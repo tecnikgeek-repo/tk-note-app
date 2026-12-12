@@ -92,6 +92,24 @@ class Impostazioni implements MemoriaCoppia {
   /// Vuoto = non ancora chiesto (si chiede al primo avvio, si può saltare: Generico).
   String get settore => _p.getString('settore') ?? '';
   Future<void> impostaSettore(String v) => _p.setString('settore', v);
+  /// Intestazione dell'attività (nome, indirizzo, P. IVA…) stampata sulle schede: i [campiIntestazione] di
+  /// coppia_nuvola, gli stessi di tk-clienti, più `agg` (ultima modifica). Passa da sola fra le due app e fra i
+  /// dispositivi con la rubrica della coppia: vince la più recente.
+  Map<String, String> get intestazione {
+    Map<String, Object?> j = const {};
+    try {
+      final x = jsonDecode(_p.getString('intestazione') ?? '{}');
+      if (x is Map) j = x.cast<String, Object?>();
+    } catch (_) {}
+    return {for (final k in [...campiIntestazione, 'agg']) k: '${j[k] ?? ''}'.trim()};
+  }
+
+  /// Salva l'intestazione; senza `agg` è una modifica fatta qui adesso.
+  Future<void> salvaIntestazione(Map<String, String> i) async {
+    final agg = (i['agg'] ?? '').isNotEmpty ? i['agg']! : '${DateTime.now().millisecondsSinceEpoch}';
+    await _p.setString('intestazione', jsonEncode({for (final k in campiIntestazione) k: (i[k] ?? '').trim(), 'agg': agg}));
+  }
+
   String get modelliPersonali => _p.getString('modelli_personali') ?? '[]';
   Future<void> impostaModelliPersonali(String v) => _p.setString('modelli_personali', v);
 

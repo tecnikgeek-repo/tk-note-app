@@ -163,6 +163,7 @@ class Sincronizzatore {
           ..creata = x.creata
           ..cestinata = x.cestinata
           ..rifClienti = x.rifClienti
+          ..campi = x.campi
           ..agg = x.agg;
       } else {
         await a.scriviRiga(x);

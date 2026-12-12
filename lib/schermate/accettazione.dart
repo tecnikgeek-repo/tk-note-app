@@ -1,0 +1,320 @@
+// Accettazione: arriva un cliente (in officina: arriva una vettura). Si scrivono qui i suoi dati, quelli del
+// veicolo (o dell'oggetto, secondo il settore) e i lavori richiesti; al salvataggio nasce, o si aggiorna, la
+// cartella del cliente con i suoi dati, e dentro c'è la scheda «Accettazione» pronta da stampare e firmare.
+// Il cliente passa da solo in tk-clienti con la rubrica della coppia (dati compresi).
+import 'package:flutter/material.dart';
+
+import '../app.dart';
+import '../dati/campi_cliente.dart';
+import '../dati/coppia.dart';
+import '../dati/modelli.dart';
+import '../dati/scheda.dart';
+import '../tema.dart';
+import 'nota.dart';
+import 'scheda.dart';
+
+/// I nomi dei dati del cliente proposti: quelli del settore (per l'officina Targa, Modello, Km).
+List<String> nomiDatiCliente() => modelloScelto?.campi ?? const [];
+
+/// I dati di un cliente da mostrare nel modulo: i suoi, più quelli del settore che non ha ancora.
+List<Campo> campiDaMostrare(String campi) {
+  final l = leggiCampi(campi);
+  for (final n in nomiDatiCliente()) {
+    if (!l.any((c) => c.nome.toLowerCase().trim() == n.toLowerCase().trim())) l.add(Campo(n));
+  }
+  return l;
+}
+
+/// I dati del cliente da compilare: un campo per ogni dato, «Aggiungi un dato», nome cambiato o tolto con il
+/// tocco lungo. Lavora sulla lista che riceve.
+class EditorCampi extends StatefulWidget {
+  const EditorCampi(this.campi, {super.key});
+
+  final List<Campo> campi;
+
+  @override
+  State<EditorCampi> createState() => _EditorCampiState();
+}
+
+class _EditorCampiState extends State<EditorCampi> {
+  final _testi = <Campo, TextEditingController>{};
+
+  TextEditingController _testo(Campo c) => _testi.putIfAbsent(c, () {
+        final t = TextEditingController(text: c.valore);
+        t.addListener(() => c.valore = t.text);
+        return t;
+      });
+
+  @override
+  void dispose() {
+    for (final t in _testi.values) {
+      t.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _aggiungi() async {
+    final n = await chiediTesto(context, 'Nuovo dato del cliente', suggerimento: 'es. Telaio, Colore, Matricola', ok: 'Aggiungi');
+    if (n == null || n.trim().isEmpty || !mounted) return;
+    setState(() => widget.campi.add(Campo(n.trim().replaceAll(':', ' '))));
+  }
+
+  Future<void> _cambia(Campo c) async {
+    final s = await scegli<String>(context, c.nome, [
+      ('nome', Icons.edit_rounded, 'Cambia il nome'),
+      ('togli', Icons.delete_rounded, 'Togli questo dato'),
+    ]);
+    if (s == null || !mounted) return;
+    if (s == 'togli') {
+      setState(() => widget.campi.remove(c));
+      return;
+    }
+    final n = await chiediTesto(context, 'Nome del dato', iniziale: c.nome);
+    if (n == null || n.trim().isEmpty || !mounted) return;
+    setState(() => c.nome = n.trim().replaceAll(':', ' '));
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final c in widget.campi)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: TextField(
+              controller: _testo(c),
+              textCapitalization: TextCapitalization.characters,
+              decoration: InputDecoration(
+                labelText: c.nome,
+                prefixIcon: const Icon(Icons.label_rounded),
+                suffixIcon: IconButton(
+                    tooltip: 'Cambia o togli', icon: const Icon(Icons.more_vert_rounded), onPressed: () => _cambia(c)),
+              ),
+            ),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: _aggiungi,
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Aggiungi un dato'),
+          ),
+        ),
+      ]);
+}
+
+class SchermataAccettazione extends StatefulWidget {
+  const SchermataAccettazione({super.key, this.cartella});
+
+  /// Il cliente già scelto (accettazione aperta dalla sua cartella).
+  final Cartella? cartella;
+
+  @override
+  State<SchermataAccettazione> createState() => _SchermataAccettazioneState();
+}
+
+class _SchermataAccettazioneState extends State<SchermataAccettazione> {
+  late Cartella? _cliente = widget.cartella;
+  final _nome = TextEditingController();
+  final _telefono = TextEditingController();
+  final _email = TextEditingController();
+  final _indirizzo = TextEditingController();
+  final _lavori = TextEditingController();
+  final _fuoco = FocusNode();
+  late List<Campo> _campi = campiDaMostrare(widget.cartella?.campi ?? '');
+  int _versione = 0; // cambia quando si sceglie un cliente: i dati si ridisegnano con i suoi valori
+  bool _salvando = false;
+  String? _errore;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_cliente != null) _riempi(_cliente!);
+  }
+
+  @override
+  void dispose() {
+    for (final c in [_nome, _telefono, _email, _indirizzo, _lavori]) {
+      c.dispose();
+    }
+    _fuoco.dispose();
+    super.dispose();
+  }
+
+  void _riempi(Cartella c) {
+    _cliente = c;
+    _nome.text = c.nome;
+    _telefono.text = c.telefono;
+    _email.text = c.email;
+    _indirizzo.text = c.indirizzo;
+    _campi = campiDaMostrare(c.campi);
+    _versione++;
+  }
+
+  List<Cartella> _clienti(String testo) {
+    final t = testo.toLowerCase().trim();
+    if (t.length < 2) return const [];
+    return archivio.tutteCartelle
+        .where((c) => c.cliente && c.cestinata == 0 && !archivio.cartellaNascosta(c.id))
+        .where((c) => c.nome.toLowerCase().contains(t) || (t.length >= 4 && c.telefono.replaceAll(' ', '').contains(t)))
+        .take(6)
+        .toList();
+  }
+
+  Future<void> _salva() async {
+    if (_salvando) return;
+    final nome = _nome.text.trim();
+    if (nome.isEmpty) {
+      setState(() => _errore = 'Scrivi il nome del cliente');
+      return;
+    }
+    _salvando = true;
+    try {
+      // il cliente: quello scelto, altrimenti si cerca per nome o telefono, altrimenti nasce
+      var c = _cliente != null && _cliente!.nome.trim().toLowerCase() == nome.toLowerCase()
+          ? _cliente!
+          : trovaCartellaDelCliente(archivio, ClienteCoppia(nome: nome, telefono: _telefono.text.trim()));
+      c ??= Cartella(nome: nome, cliente: true, colore: impostazioni.coloreNuove);
+      c
+        ..nome = nome
+        ..cliente = true;
+      // quello scritto qui è il dato di oggi: sostituisce quello di prima (i km cambiano)
+      if (_telefono.text.trim().isNotEmpty) c.telefono = _telefono.text.trim();
+      if (_email.text.trim().isNotEmpty) c.email = _email.text.trim();
+      if (_indirizzo.text.trim().isNotEmpty) c.indirizzo = _indirizzo.text.trim();
+      c.campi = aggiornaCampi(c.campi, _campi);
+      await archivio.salvaCartella(c);
+
+      // la scheda dell'accettazione nella sua cartella, con i dati di oggi e i lavori richiesti
+      final m = modelloScelto ?? modelli.first;
+      final s = Scheda.daModello(m);
+      s.nome = 'Accettazione · ${m.nomeScheda}';
+      for (final campo in s.campi) {
+        final v = _campi.where((x) => x.nome.toLowerCase().trim() == campo.nome.toLowerCase().trim()).firstOrNull;
+        if (v != null) campo.valore = v.valore.trim();
+      }
+      // gli altri dati del cliente compilati qui finiscono anche nella scheda
+      for (final x in _campi.where((x) => x.valore.trim().isNotEmpty)) {
+        if (!s.campi.any((k) => k.nome.toLowerCase().trim() == x.nome.toLowerCase().trim())) {
+          s.campi.add(Campo(x.nome, x.valore.trim()));
+        }
+      }
+      final lavori = _lavori.text.split('\n').map((r) => r.trim()).where((r) => r.isNotEmpty).toList();
+      if (lavori.isNotEmpty) {
+        var k = s.colonne.indexWhere((x) => x.toLowerCase().startsWith('desc') || x.toLowerCase().startsWith('lavor'));
+        if (k < 0) k = 0;
+        s.righe = [
+          for (final l in lavori)
+            RigaScheda(testi: [for (var i = 0; i < s.colonne.length; i++) i == k ? l : ''], prezzo: 0),
+        ];
+      }
+      final n = Nota(scheda: true, testo: s.testo, cartella: c.id, colore: impostazioni.coloreNuove);
+      await archivio.salvaNota(n);
+      if (!mounted) return;
+      avviso(context, 'Accettazione salvata nella cartella di ${c.nome}');
+      Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => SchermataNota(n)));
+    } catch (e) {
+      if (mounted) avviso(context, fraseErrore('Non sono riuscito a salvare l\'accettazione.', e));
+    } finally {
+      _salvando = false;
+    }
+  }
+
+  Widget _campo(TextEditingController c, String nome, IconData icona, TextInputType tipo) => Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: TextField(
+            controller: c, keyboardType: tipo, decoration: InputDecoration(labelText: nome, prefixIcon: Icon(icona))),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final m = modelloScelto;
+    return Scaffold(
+      body: Column(children: [
+        TestataSemplice(titolo: 'Nuova accettazione', indietro: () => Navigator.maybePop(context)),
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(14, 16, 14, 24 + MediaQuery.of(context).padding.bottom),
+            children: [
+              CardTk(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  const TitoloSezione('Cliente'),
+                  const SizedBox(height: 6),
+                  // il nome cerca fra i clienti che ci sono già: toccandone uno si riempie tutto
+                  RawAutocomplete<Cartella>(
+                    textEditingController: _nome,
+                    focusNode: _fuoco,
+                    displayStringForOption: (c) => c.nome,
+                    optionsBuilder: (v) => widget.cartella != null ? const [] : _clienti(v.text),
+                    onSelected: (c) => setState(() => _riempi(c)),
+                    fieldViewBuilder: (context, controller, focus, _) => TextField(
+                      controller: controller,
+                      focusNode: focus,
+                      autofocus: widget.cartella == null,
+                      textCapitalization: TextCapitalization.words,
+                      onChanged: (_) => _errore == null ? null : setState(() => _errore = null),
+                      decoration: InputDecoration(
+                          labelText: 'Nome e cognome',
+                          prefixIcon: const Icon(Icons.person_rounded),
+                          helperText: widget.cartella == null ? 'Se è già un tuo cliente, sceglilo dall\'elenco' : null,
+                          errorText: _errore),
+                    ),
+                    optionsViewBuilder: (context, scelto, opzioni) => Align(
+                      alignment: Alignment.topLeft,
+                      child: Material(
+                        elevation: 6,
+                        borderRadius: BorderRadius.circular(14),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(maxHeight: 280, maxWidth: MediaQuery.of(context).size.width - 60),
+                          child: ListView(padding: EdgeInsets.zero, shrinkWrap: true, children: [
+                            for (final c in opzioni)
+                              ListTile(
+                                leading: const Icon(Icons.person_rounded, color: accento),
+                                title: Text(c.nome, style: const TextStyle(fontWeight: FontWeight.w700)),
+                                subtitle: c.telefono.isEmpty ? null : Text(c.telefono),
+                                onTap: () => scelto(c),
+                              ),
+                          ]),
+                        ),
+                      ),
+                    ),
+                  ),
+                  _campo(_telefono, 'Telefono', Icons.call_rounded, TextInputType.phone),
+                  _campo(_email, 'Email', Icons.mail_rounded, TextInputType.emailAddress),
+                  _campo(_indirizzo, 'Indirizzo', Icons.place_rounded, TextInputType.streetAddress),
+                ]),
+              ),
+              const SizedBox(height: 14),
+              CardTk(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  TitoloSezione(m?.icona == 'auto' ? 'Vettura' : 'Dati del cliente'),
+                  EditorCampi(_campi, key: ValueKey(_versione)),
+                ]),
+              ),
+              const SizedBox(height: 14),
+              CardTk(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  const TitoloSezione('Lavori richiesti'),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: _lavori,
+                    minLines: 3,
+                    maxLines: 8,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: const InputDecoration(hintText: 'Uno per riga, es. Tagliando, Controllo freni'),
+                  ),
+                ]),
+              ),
+              const SizedBox(height: 16),
+              BottoneTk(testo: 'Salva e apri la scheda', icona: Icons.check_rounded, onTap: _salva),
+              const SizedBox(height: 8),
+              const Text(
+                'Il cliente e i suoi dati restano nella sua cartella; la scheda si stampa con l\'intestazione della tua attività.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: grigio500, fontSize: 12.5),
+              ),
+            ],
+          ),
+        ),
+      ]),
+    );
+  }
+}

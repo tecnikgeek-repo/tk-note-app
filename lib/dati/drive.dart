@@ -56,7 +56,8 @@ Future<void> sincronizzaDrive() async {
   await archivio.archiviaScaduti();
   await (await coppiaNuvola(s.nuvola as Drive)).giro(
     (m) => arrivoDaNuvola(archivio, impostazioni, m, colore: impostazioni.coloreNuove),
-    rubrica: rubricaTkNote(archivio),
+    rubrica: rubricaTkNote(archivio,
+        intestazione: () => impostazioni.intestazione, nuovaIntestazione: impostazioni.salvaIntestazione),
   );
   await impostazioni.impostaUltimaSync(adesso());
   await impostazioni.impostaAltri(s.altri, s.ultimoAltri?.millisecondsSinceEpoch ?? 0);

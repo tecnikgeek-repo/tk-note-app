@@ -7,6 +7,9 @@ import '../dati/formati.dart';
 import '../dati/collegamenti.dart';
 import '../dati/modelli.dart';
 import '../tema.dart';
+import '../dati/campi_cliente.dart';
+import '../dati/scheda.dart' show Campo;
+import 'accettazione.dart';
 import 'campo_collegamenti.dart';
 import 'comuni.dart';
 import 'contatta.dart';
@@ -16,7 +19,11 @@ import 'scheda.dart';
 
 /// Cosa aggiungere: foglio dal basso. [cartella] null = elenco principale (niente documenti).
 Future<void> aggiungi(BuildContext context, int? cartella) async {
+  final cliente = cartella == null ? null : archivio.cartella(cartella);
   final s = await scegli<String>(context, 'Aggiungi', [
+    if (cartella == null || (cliente?.cliente ?? false))
+      ('accettazione', Icons.assignment_turned_in_rounded,
+          cartella == null ? 'Accettazione (arriva un cliente)' : 'Accettazione (scheda con i dati di oggi)'),
     ('nota', Icons.sticky_note_2_rounded, 'Nota'),
     ('lista', Icons.checklist_rounded, 'Lista'),
     ('scheda', iconaSettore(modelloScelto?.icona ?? 'lavoro'),
@@ -35,6 +42,8 @@ Future<void> aggiungi(BuildContext context, int? cartella) async {
   ]);
   if (s == null || !context.mounted) return;
   switch (s) {
+    case 'accettazione':
+      await vai(context, SchermataAccettazione(cartella: cliente));
     case 'nota':
       await nuovaNota(context, lista: false, cartella: cartella);
     case 'lista':
@@ -69,6 +78,7 @@ String testoCliente(Cartella c) => [
       if (c.indirizzo.isNotEmpty) 'Indirizzo: ${c.indirizzo}',
       if (c.telefono.isNotEmpty) 'Telefono: ${c.telefono}',
       if (c.email.isNotEmpty) 'Email: ${c.email}',
+      for (final x in _datiCompilati(c)) '${x.nome}: ${x.valore}',
       if (c.indirizzo.isNotEmpty)
         'Posizione: ${Uri.https('www.google.com', '/maps/search/', {'api': '1', 'query': c.indirizzo.replaceAll(RegExp(r'\s+'), ' ')})}',
     ].join('\n');
@@ -239,7 +249,7 @@ class SchermataCartella extends StatelessWidget {
                 child: ListView(
                   padding: EdgeInsets.fromLTRB(14, 14, 14, 100 + MediaQuery.of(context).padding.bottom),
                   children: [
-                    if (c.telefono.isNotEmpty || c.email.isNotEmpty || c.indirizzo.isNotEmpty) ...[
+                    if (c.telefono.isNotEmpty || c.email.isNotEmpty || c.indirizzo.isNotEmpty || _datiCompilati(c).isNotEmpty) ...[
                       CardTk(
                         padding: const EdgeInsets.symmetric(vertical: 4),
                         child: Column(children: [
@@ -258,6 +268,8 @@ class SchermataCartella extends StatelessWidget {
                                     context,
                                     uriMappa(c.indirizzo),
                                     'la mappa')),
+                          // gli altri dati (Vettura, Targa, Km…)
+                          for (final x in _datiCompilati(c)) _Dato(x.nome, x.valore),
                           // tutta l'intestazione insieme: per mandare una squadra dal cliente
                           _Contatto(Icons.share_rounded, 'Condividi i dati del cliente', 'Invia',
                               () => condividiCliente(context, c)),
@@ -320,6 +332,23 @@ class _Titolo extends StatelessWidget {
       );
 }
 
+/// Gli altri dati del cliente che hanno un valore.
+List<Campo> _datiCompilati(Cartella c) => leggiCampi(c.campi).where((x) => x.valore.trim().isNotEmpty).toList();
+
+class _Dato extends StatelessWidget {
+  const _Dato(this.nome, this.valore);
+
+  final String nome, valore;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        dense: true,
+        leading: const Icon(Icons.label_rounded, color: accento),
+        title: Text(valore, style: const TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: Text(nome),
+      );
+}
+
 class _Contatto extends StatelessWidget {
   const _Contatto(this.icona, this.testo, this.azione, this.onTap);
   final IconData icona;
@@ -356,6 +385,7 @@ class _SchermataModificaCartellaState extends State<SchermataModificaCartella> {
   late final _indirizzo = TextEditingController(text: _v?.indirizzo);
   late int _colore = _v?.colore ?? (widget.padre == null ? 1 : archivio.cartella(widget.padre)?.colore ?? 1);
   late bool _cliente = _v?.cliente ?? widget.cliente;
+  late final List<Campo> _campi = campiDaMostrare(_v?.campi ?? '');
   bool _salvando = false;
   String? _errore;
 
@@ -382,7 +412,8 @@ class _SchermataModificaCartellaState extends State<SchermataModificaCartella> {
         ..cliente = _cliente
         ..telefono = _cliente ? _telefono.text.trim() : ''
         ..email = _cliente ? _email.text.trim() : ''
-        ..indirizzo = _cliente ? _indirizzo.text.trim() : '';
+        ..indirizzo = _cliente ? _indirizzo.text.trim() : ''
+        ..campi = _cliente ? scriviCampi(_campi) : c.campi;
       await archivio.salvaCartella(c);
       if (!mounted) return;
       // una cartella nuova si apre subito
@@ -438,6 +469,9 @@ class _SchermataModificaCartellaState extends State<SchermataModificaCartella> {
                       _campo(_telefono, 'Telefono', Icons.call_rounded, TextInputType.phone),
                       _campo(_email, 'Email', Icons.mail_rounded, TextInputType.emailAddress),
                       _campo(_indirizzo, 'Indirizzo', Icons.place_rounded, TextInputType.streetAddress),
+                      const SizedBox(height: 18),
+                      const TitoloSezione('Altri dati'),
+                      EditorCampi(_campi),
                     ],
                     const SizedBox(height: 18),
                     const TitoloSezione('Colore'),
