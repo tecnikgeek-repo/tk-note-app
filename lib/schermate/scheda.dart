@@ -368,11 +368,9 @@ class _PannelloSchedaState extends State<PannelloScheda> {
         ),
       );
     }
-    if (mounted)
-      avviso(
-        context,
-        'Conto da incassare di ${euro(s.totale)} ${gia == null ? 'creato' : 'aggiornato'} nella cartella',
-      );
+    if (mounted) {
+      avviso(context, 'Conto da incassare di ${euro(s.totale)} ${gia == null ? 'creato' : 'aggiornato'} nella cartella');
+    }
   }
 
   /// Cambia i campi e le colonne di questa scheda (e, se si vuole, del settore).

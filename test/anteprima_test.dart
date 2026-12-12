@@ -243,6 +243,8 @@ void main() {
     await t.enterText(find.byType(TextField).first, primo);
     await t.pump();
     expect(find.textContaining('salvando la correggi'), findsOneWidget);
+    expect(t.widget<TextField>(find.byType(TextField).last).controller!.text, 'Tagliando\nCambio gomme',
+        reason: 'scrivendo il numero si ricaricano i suoi dati');
     await t.enterText(find.widgetWithText(TextField, 'Km'), '80.500');
     await t.enterText(find.widgetWithText(TextField, 'Cosa ha notato il cliente, es. rumore quando frena'), 'Vibra a 120 all\'ora');
     await t.runAsync(() async {

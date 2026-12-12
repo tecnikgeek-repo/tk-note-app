@@ -343,6 +343,28 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
     if (mounted) _scegli(_mezzi.isEmpty ? null : 0);
   }
 
+  int? _caricata;
+
+  /// Lo stesso numero di una già fatta: si ricaricano i suoi dati, da correggere.
+  void _caricaSeEsiste() {
+    final x = accettazioneNumero(_numero.text);
+    if (x == null || x.$1.id == _caricata) return;
+    _caricata = x.$1.id;
+    final (n, s) = x;
+    final c = archivio.cartella(n.cartella);
+    if (c != null) _riempi(c);
+    final k = chiaveMezzo(s.campi);
+    final i = k.isEmpty ? -1 : _mezzi.indexWhere((m) => chiaveMezzo(m) == k);
+    _scelto = i < 0 ? null : i;
+    _campi = [for (final x in s.campi) Campo(x.nome, x.valore)];
+    for (final x in campiDaMostrare('')) {
+      if (!_campi.any((y) => y.nome.toLowerCase().trim() == x.nome.toLowerCase().trim())) _campi.add(x);
+    }
+    _versione++;
+    _problema.text = s.note;
+    _lavori.text = s.righe.where((r) => !r.vuota).map((r) => r.testi.where((t) => t.trim().isNotEmpty).join(' ')).join('\n');
+  }
+
   void _scegli(int? i) => setState(() {
     _scelto = i;
     _campi = _datiDel(i);
@@ -459,7 +481,7 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
                       TextField(
                         controller: _numero,
                         keyboardType: TextInputType.number,
-                        onChanged: (_) => setState(() {}),
+                        onChanged: (_) => setState(_caricaSeEsiste),
                         decoration: InputDecoration(
                           prefixIcon: const Icon(Icons.tag_rounded),
                           helperMaxLines: 3,
