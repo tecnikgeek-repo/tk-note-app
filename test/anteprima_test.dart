@@ -17,6 +17,7 @@ import 'package:tknote/dati/impostazioni.dart';
 import 'package:tknote/dati/lettura.dart';
 import 'package:tknote/dati/modelli.dart';
 import 'package:tknote/dati/scrittura.dart';
+import 'package:tknote/dati/campi_cliente.dart';
 import 'package:tknote/dati/scheda.dart';
 import 'package:tknote/schermate/accettazione.dart';
 import 'package:tknote/schermate/attivita.dart';
@@ -163,6 +164,8 @@ void main() {
     await _scatta(t, const SchermataAccettazione(), '15-accettazione');
     await _scatta(t, SchermataAccettazione(cartella: cliente), '16-accettazione-cliente');
     await _scatta(t, const SchermataAttivita(), '17-attivita');
+    await _scatta(t, SchermataMezzi(cliente.id), '21-vetture');
+    await _scatta(t, SchermataMezzo(cliente.id, 0), '22-vettura');
     await _scatta(t, SchermataCartella(cliente.id), '18-cliente-con-dati');
     await _scatta(t, SchermataModificaCartella(cartella: cliente), '19-modifica-cliente');
     await t.runAsync(() async {
@@ -218,7 +221,7 @@ void main() {
     expect(c.cliente, isTrue);
     expect(c.telefono, '333 7654321');
     expect(c.campi, contains('Targa: ZZ999ZZ'));
-    expect(c.campi, contains('Km: 80.000'));
+    expect(c.campi, isNot(contains('80.000')), reason: 'i km sono della visita, non dell\'archivio');
     final n = archivio.tutteNote.firstWhere((x) => x.cartella == c.id && x.scheda);
     final s = Scheda.daTesto(n.testo);
     expect(s.accettazione, isTrue);
@@ -281,6 +284,24 @@ void main() {
     expect(lavori.righe.map((r) => r.testi.join(' ').trim()), ['Tagliando', 'Cambio gomme']);
     expect(accettazioniDaLavorare(c.id), isEmpty);
     expect(lavori.titolo, 'Manutenzione auto n. $primo');
+
+    // la vettura scelta non cambia l'archivio (lo decide l'utente); una scheda nuova parte dalla vettura, km vuoti
+    expect(leggiMezzi(archivio.cartella(c.id)!.campi).length, 1);
+    final prima = archivio.tutteNote.length;
+    await t.runAsync(() async {
+      unawaited(schedaDaMezzo(ctx, archivio.cartella(c.id)!, leggiMezzi(archivio.cartella(c.id)!.campi).first,
+          modelliPronti.firstWhere((m) => m.id == 'auto')));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
+    await t.pump(const Duration(milliseconds: 300));
+    expect(archivio.tutteNote.length, prima + 1);
+    final daMezzo = archivio.tutteNote
+        .where((x) => x.cartella == c.id && x.scheda)
+        .map((x) => Scheda.daTesto(x.testo))
+        .where((x) => !x.accettazione && x.numero.isEmpty)
+        .single;
+    expect(daMezzo.campi.firstWhere((x) => x.nome == 'Targa').valore, 'ZZ999ZZ');
+    expect(daMezzo.campi.firstWhere((x) => x.nome == 'Km').valore, '');
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 2));
   });

@@ -221,6 +221,189 @@ Future<void> schedaDaAccettazione(BuildContext context, Nota acc) async {
   if (context.mounted) await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SchermataNota(n!)));
 }
 
+/// «Vetture», «Impianti», «Dispositivi»…: il plurale di [titoloMezzo].
+String get titoloMezzi => switch (titoloMezzo) {
+      'Vettura' => 'Vetture',
+      'Mezzo' => 'Mezzi',
+      'Barca' => 'Barche',
+      'Impianto' => 'Impianti',
+      'Dispositivo' => 'Dispositivi',
+      'Apparecchio' => 'Apparecchi',
+      'Animale' => 'Animali',
+      final t => t,
+    };
+
+/// Una scheda dei lavori nuova per una vettura dell'archivio: i suoi dati già scritti, i km vuoti (sono di oggi).
+Future<void> schedaDaMezzo(BuildContext context, Cartella c, List<Campo> mezzo, Modello m) async {
+  final s = Scheda.daModello(m);
+  String chiave(String x) => x.toLowerCase().trim();
+  for (final k in s.campi) {
+    final v = mezzo.where((x) => chiave(x.nome) == chiave(k.nome)).firstOrNull;
+    if (v != null && !datoDellaVisita(v.nome)) k.valore = v.valore;
+  }
+  for (final x in mezzo.where((x) => x.valore.trim().isNotEmpty && !datoDellaVisita(x.nome))) {
+    if (!s.campi.any((k) => chiave(k.nome) == chiave(x.nome))) s.campi.add(Campo(x.nome, x.valore));
+  }
+  final n = Nota(scheda: true, testo: s.testo, cartella: c.id, colore: impostazioni.coloreNuove);
+  await archivio.salvaNota(n);
+  if (context.mounted) await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SchermataNota(n)));
+}
+
+/// L'archivio delle vetture del cliente: a parte, lo decide l'utente (aggiunge, cambia, toglie). Nell'accettazione e
+/// nelle schede dei lavori se ne sceglie una.
+class SchermataMezzi extends StatelessWidget {
+  const SchermataMezzi(this.id, {super.key});
+
+  final int id;
+
+  Future<void> _apri(BuildContext context, Cartella c, int? i) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SchermataMezzo(c.id, i)));
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: archivio,
+        builder: (context, _) {
+          final c = archivio.cartella(id);
+          final mezzi = c == null ? const <List<Campo>>[] : leggiMezzi(c.campi);
+          return Scaffold(
+            floatingActionButton: c == null
+                ? null
+                : FloatingActionButton(
+                    tooltip: 'Aggiungi',
+                    onPressed: () => _apri(context, c, null),
+                    child: const Icon(Icons.add_rounded),
+                  ),
+            body: Column(children: [
+              TestataSemplice(
+                  titolo: '$titoloMezzi${c == null ? '' : ' di ${c.nome}'}', indietro: () => Navigator.maybePop(context)),
+              Expanded(
+                child: mezzi.isEmpty
+                    ? StatoVuoto(Icons.directions_car_rounded, 'Nessuna ${titoloMezzo.toLowerCase()}',
+                        'Tocca + per aggiungerla: poi la scegli nell\'accettazione e nelle schede')
+                    : ListView(
+                        padding: EdgeInsets.fromLTRB(14, 14, 14, 100 + MediaQuery.of(context).padding.bottom),
+                        children: [
+                          for (var i = 0; i < mezzi.length; i++) ...[
+                            CardTk(
+                              onTap: () => _apri(context, c, i),
+                              child: Row(children: [
+                                const Icon(Icons.directions_car_rounded, color: accento),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                    Text(nomeMezzo(mezzi[i]),
+                                        style: const TextStyle(color: navy, fontSize: 15, fontWeight: FontWeight.w800)),
+                                    Text(
+                                        '${lavoriSulMezzo(c!, mezzi[i]).length} lavori · '
+                                        '${mezzi[i].where((x) => x.valore.trim().isNotEmpty && !datoDellaVisita(x.nome)).skip(2).map((x) => x.valore.trim()).join(' · ')}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(color: grigio500, fontSize: 12.5)),
+                                  ]),
+                                ),
+                                const Icon(Icons.chevron_right_rounded, color: grigio500),
+                              ]),
+                            ),
+                            const SizedBox(height: 10),
+                          ],
+                        ],
+                      ),
+              ),
+            ]),
+          );
+        },
+      );
+}
+
+/// Una vettura dell'archivio: i suoi dati, i lavori già fatti, «Togli».
+class SchermataMezzo extends StatefulWidget {
+  const SchermataMezzo(this.cartella, this.indice, {super.key});
+
+  final int cartella;
+
+  /// Null = nuova.
+  final int? indice;
+
+  @override
+  State<SchermataMezzo> createState() => _SchermataMezzoState();
+}
+
+class _SchermataMezzoState extends State<SchermataMezzo> {
+  late final Cartella? _c = archivio.cartella(widget.cartella);
+  late final List<List<Campo>> _mezzi = leggiMezzi(_c?.campi ?? '');
+  late final List<Campo> _campi = campiDaMostrare(
+      widget.indice != null && widget.indice! < _mezzi.length ? scriviCampi(_mezzi[widget.indice!]) : '');
+
+  Future<void> _salva() async {
+    final c = _c;
+    if (c == null) return;
+    final m = [for (final x in _campi) Campo(x.nome, x.valore.trim())];
+    if (chiaveMezzo(m).isEmpty) {
+      avviso(context, 'Scrivi almeno la targa (o il primo dato)');
+      return;
+    }
+    final i = widget.indice;
+    if (i != null && i < _mezzi.length) {
+      _mezzi[i] = m;
+    } else if (_mezzi.any((x) => chiaveMezzo(x) == chiaveMezzo(m))) {
+      avviso(context, 'C\'è già: ${nomeMezzo(m)}');
+      return;
+    } else {
+      _mezzi.add(m);
+    }
+    c.campi = scriviMezzi(_mezzi);
+    await archivio.salvaCartella(c);
+    if (mounted) Navigator.pop(context);
+  }
+
+  Future<void> _togli() async {
+    final c = _c, i = widget.indice;
+    if (c == null || i == null || i >= _mezzi.length) return;
+    if (!await conferma(context, 'Togliere ${nomeMezzo(_mezzi[i])}?',
+        'Non compare più fra quelli di ${c.nome}. Le schede dei lavori già fatti restano nella cartella.',
+        si: 'Togli')) {
+      return;
+    }
+    _mezzi.removeAt(i);
+    c.campi = scriviMezzi(_mezzi);
+    await archivio.salvaCartella(c);
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final i = widget.indice;
+    return Scaffold(
+      body: Column(children: [
+        TestataSemplice(
+          titolo: i == null ? 'Nuova ${titoloMezzo.toLowerCase()}' : titoloMezzo,
+          indietro: () => Navigator.maybePop(context),
+        ),
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(14, 16, 14, 24 + MediaQuery.of(context).padding.bottom),
+            children: [
+              CardTk(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  TitoloSezione(titoloMezzo),
+                  EditorCampi(_campi),
+                  if (i != null && _c != null && i < _mezzi.length) LavoriDelMezzo(_c, _mezzi[i]),
+                ]),
+              ),
+              const SizedBox(height: 16),
+              BottoneTk(testo: 'Salva', icona: Icons.check_rounded, onTap: _salva),
+              if (i != null) ...[
+                const SizedBox(height: 10),
+                BottoneTk(testo: 'Togli dall\'archivio', icona: Icons.delete_rounded, chiaro: true, onTap: _togli),
+              ],
+            ],
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
 /// «Lavori fatti su questa vettura»: le schede di prima, toccandone una si apre.
 class LavoriDelMezzo extends StatelessWidget {
   const LavoriDelMezzo(this.cliente, this.mezzo, {super.key});
@@ -405,7 +588,13 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
       if (_email.text.trim().isNotEmpty) c.email = _email.text.trim();
       if (_indirizzo.text.trim().isNotEmpty) c.indirizzo = _indirizzo.text.trim();
       // la vettura: quella scelta si aggiorna (i km cambiano), una nuova si aggiunge all'archivio del cliente
-      c.campi = salvaMezzo(c.campi, identical(c, _cliente) ? _scelto : null, _campi);
+      // l'archivio delle vetture lo decide Pietro: una vettura scelta non cambia (i km sono di questa visita, stanno
+      // nella scheda); una nuova («Aggiungi») entra nell'archivio, senza i dati della visita
+      if (!identical(c, _cliente) || _scelto == null) {
+        c.campi = salvaMezzo(c.campi, null, [
+          for (final x in _campi) datoDellaVisita(x.nome) ? Campo(x.nome) : x,
+        ]);
+      }
       await archivio.salvaCartella(c);
 
       // la scheda dell'accettazione nella sua cartella, con i dati di oggi e i lavori richiesti
