@@ -13,6 +13,7 @@ import '../dati/coppia.dart';
 import '../dati/modelli.dart';
 import '../dati/scheda.dart';
 import '../tema.dart';
+import 'cartella.dart' show pulsanteAggiungi;
 import 'nota.dart';
 import 'scheda.dart';
 
@@ -268,11 +269,7 @@ class SchermataMezzi extends StatelessWidget {
           return Scaffold(
             floatingActionButton: c == null
                 ? null
-                : FloatingActionButton(
-                    tooltip: 'Aggiungi',
-                    onPressed: () => _apri(context, c, null),
-                    child: const Icon(Icons.add_rounded),
-                  ),
+                : pulsanteAggiungi(() => _apri(context, c, null)),
             body: Column(children: [
               TestataSemplice(
                   titolo: '$titoloMezzi${c == null ? '' : ' di ${c.nome}'}', indietro: () => Navigator.maybePop(context)),
@@ -294,8 +291,17 @@ class SchermataMezzi extends StatelessWidget {
                                     Text(nomeMezzo(mezzi[i]),
                                         style: const TextStyle(color: navy, fontSize: 15, fontWeight: FontWeight.w800)),
                                     Text(
-                                        '${lavoriSulMezzo(c!, mezzi[i]).length} lavori · '
-                                        '${mezzi[i].where((x) => x.valore.trim().isNotEmpty && !datoDellaVisita(x.nome)).skip(2).map((x) => x.valore.trim()).join(' · ')}',
+                                        [
+                                          switch (lavoriSulMezzo(c!, mezzi[i]).length) {
+                                            0 => 'nessun lavoro',
+                                            1 => '1 lavoro',
+                                            final n => '$n lavori',
+                                          },
+                                          ...mezzi[i]
+                                              .where((x) => x.valore.trim().isNotEmpty && !datoDellaVisita(x.nome))
+                                              .skip(2)
+                                              .map((x) => x.valore.trim()),
+                                        ].join(' · '),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(color: grigio500, fontSize: 12.5)),
