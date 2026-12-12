@@ -16,4 +16,21 @@ void main() {
     // due punti nel nome e a capo nel valore non rompono il formato
     expect(scriviCampi([Campo('Ora: arrivo', 'alle\n9')]), 'Ora  arrivo: alle 9');
   });
+
+  test('vetture del cliente: più di una, scelta, nuova, stessa targa', () {
+    const t = 'Targa: AB123CD\nKm: 90000\n\nTarga: CD456EF\nModello: Fiat Panda';
+    final l = leggiMezzi(t);
+    expect(l.length, 2);
+    expect(nomeMezzo(l[1]), 'CD456EF · Fiat Panda');
+    expect(chiaveMezzo([Campo('Targa', 'AB 123-CD')]), 'ab123cd');
+    // la scelta si aggiorna (km nuovi)
+    expect(salvaMezzo(t, 0, [Campo('Targa', 'AB123CD'), Campo('Km', '95000')]),
+        'Targa: AB123CD\nKm: 95000\n\nTarga: CD456EF\nModello: Fiat Panda');
+    // una nuova si aggiunge; se la targa c'è già si aggiorna quella
+    expect(leggiMezzi(salvaMezzo(t, null, [Campo('Targa', 'ZZ999ZZ')])).length, 3);
+    expect(salvaMezzo(t, null, [Campo('Targa', 'cd456ef'), Campo('Km', '10')]),
+        'Targa: AB123CD\nKm: 90000\n\nTarga: cd456ef\nModello: Fiat Panda\nKm: 10');
+    // una vettura senza valori non si salva
+    expect(salvaMezzo('', null, [Campo('Targa', ''), Campo('Km', '')]), '');
+  });
 }

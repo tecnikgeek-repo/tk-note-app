@@ -150,8 +150,14 @@ void main() {
         'provincia': 'NA', 'piva': '01234567890', 'telefono': '000 0000000', 'email': 'officina@example.com',
         'noteFooter': 'I ricambi sostituiti restano a disposizione del cliente per 7 giorni.',
       });
-      cliente.campi = 'Targa: AB123CD\nModello: Fiat Panda\nKm: 125.000';
+      cliente.campi = 'Targa: AB123CD\nModello: Fiat Panda\nKm: 125.000\n\nTarga: EF456GH\nModello: Opel Meriva\nKm: 236.000';
       await archivio.salvaCartella(cliente);
+      // un lavoro già fatto sulla Panda: compare nell'accettazione
+      final fatta = Scheda.daModello(modelliPronti.firstWhere((m) => m.id == 'auto'))
+        ..data = DateTime(2026, 11, 20)
+        ..campi = [Campo('Targa', 'AB123CD'), Campo('Modello', 'Fiat Panda'), Campo('Km', '118.000')]
+        ..righe = [RigaScheda(testi: ['', 'Cambio olio e filtri'], prezzo: 8500)];
+      await archivio.salvaNota(Nota(scheda: true, testo: fatta.testo, cartella: cliente.id));
     });
     await _scatta(t, const SchermataAccettazione(), '15-accettazione');
     await _scatta(t, SchermataAccettazione(cartella: cliente), '16-accettazione-cliente');

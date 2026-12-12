@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../app.dart';
 import '../dati/campi_cliente.dart';
+import '../dati/conto.dart' show giornoScritto;
 import '../dati/coppia.dart';
 import '../dati/modelli.dart';
 import '../dati/scheda.dart';
@@ -101,6 +102,69 @@ class _EditorCampiState extends State<EditorCampi> {
       ]);
 }
 
+/// «Vettura» per l'officina, «Impianto», «Dispositivo»… secondo il settore; «Dati» se il settore non lo dice.
+String get titoloMezzo => switch (modelloScelto?.icona) {
+      'auto' => 'Vettura',
+      'moto' => 'Moto',
+      'camion' => 'Mezzo',
+      'barca' => 'Barca',
+      'bici' => 'Bici',
+      'clima' => 'Impianto',
+      'pc' || 'telefono' => 'Dispositivo',
+      'elettrodomestico' => 'Apparecchio',
+      'animali' => 'Animale',
+      _ => 'Dati',
+    };
+
+/// Le schede di quella vettura nella cartella del cliente (la targa fra i loro dati), dalla più recente.
+List<(Nota, Scheda)> lavoriSulMezzo(Cartella c, List<Campo> mezzo) {
+  final k = chiaveMezzo(mezzo);
+  if (k.isEmpty) return const [];
+  String norma(String v) => v.toLowerCase().replaceAll(RegExp(r'[\s.\-]'), '');
+  return [
+    for (final n in archivio.tutteNote)
+      if (n.cartella == c.id && n.scheda && n.cestinata == 0)
+        if (Scheda.daTesto(n.testo) case final s when s.campi.any((x) => norma(x.valore) == k)) (n, s),
+  ]..sort((a, b) => b.$2.data.compareTo(a.$2.data));
+}
+
+/// «Lavori fatti su questa vettura»: le schede di prima, toccandone una si apre.
+class LavoriDelMezzo extends StatelessWidget {
+  const LavoriDelMezzo(this.cliente, this.mezzo, {super.key});
+
+  final Cartella cliente;
+  final List<Campo> mezzo;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = lavoriSulMezzo(cliente, mezzo);
+    if (l.isEmpty) return const SizedBox.shrink();
+    return Theme(
+      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+      child: ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        leading: const Icon(Icons.history_rounded, color: accento),
+        title: Text('Lavori già fatti (${l.length})',
+            style: const TextStyle(color: navy, fontWeight: FontWeight.w800, fontSize: 14.5)),
+        children: [
+          for (final (n, s) in l)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: Text('${giornoScritto(s.data)} · ${s.nome}', style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text(
+                  s.righe.where((r) => !r.vuota).map((r) => r.testi.where((t) => t.trim().isNotEmpty).join(' ')).join(', '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SchermataNota(n))),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class SchermataAccettazione extends StatefulWidget {
   const SchermataAccettazione({super.key, this.cartella});
 
@@ -120,7 +184,10 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
   final _problema = TextEditingController();
   final _lavori = TextEditingController();
   final _fuoco = FocusNode();
-  late List<Campo> _campi = campiDaMostrare(widget.cartella?.campi ?? '');
+  // le vetture del cliente (nascoste nella sua cartella): se ne sceglie una, o se ne scrive una nuova
+  late List<List<Campo>> _mezzi = leggiMezzi(widget.cartella?.campi ?? '');
+  late int? _scelto = _mezzi.isEmpty ? null : 0;
+  late List<Campo> _campi = _datiDel(_scelto);
   int _versione = 0; // cambia quando si sceglie un cliente: i dati si ridisegnano con i suoi valori
   bool _salvando = false;
   String? _errore;
@@ -146,9 +213,34 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
     _telefono.text = c.telefono;
     _email.text = c.email;
     _indirizzo.text = c.indirizzo;
-    _campi = campiDaMostrare(c.campi);
+    _mezzi = leggiMezzi(c.campi);
+    _scelto = _mezzi.isEmpty ? null : 0;
+    _campi = _datiDel(_scelto);
     _versione++;
   }
+
+  /// I dati da compilare: quelli della vettura scelta (più quelli del settore che mancano), o vuoti per una nuova.
+  List<Campo> _datiDel(int? i) => campiDaMostrare(i == null ? '' : scriviCampi(_mezzi[i]));
+
+  Future<void> _togli(int i) async {
+    final c = _cliente;
+    if (c == null) return;
+    if (!await conferma(context, 'Togliere ${nomeMezzo(_mezzi[i])}?',
+        'Non compare più fra quelli di ${c.nome}. Le schede dei lavori già fatti restano nella cartella.',
+        si: 'Togli')) {
+      return;
+    }
+    _mezzi.removeAt(i);
+    c.campi = scriviMezzi(_mezzi);
+    await archivio.salvaCartella(c);
+    if (mounted) _scegli(_mezzi.isEmpty ? null : 0);
+  }
+
+  void _scegli(int? i) => setState(() {
+        _scelto = i;
+        _campi = _datiDel(i);
+        _versione++;
+      });
 
   List<Cartella> _clienti(String testo) {
     final t = testo.toLowerCase().trim();
@@ -181,7 +273,8 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
       if (_telefono.text.trim().isNotEmpty) c.telefono = _telefono.text.trim();
       if (_email.text.trim().isNotEmpty) c.email = _email.text.trim();
       if (_indirizzo.text.trim().isNotEmpty) c.indirizzo = _indirizzo.text.trim();
-      c.campi = aggiornaCampi(c.campi, _campi);
+      // la vettura: quella scelta si aggiorna (i km cambiano), una nuova si aggiunge all'archivio del cliente
+      c.campi = salvaMezzo(c.campi, identical(c, _cliente) ? _scelto : null, _campi);
       await archivio.salvaCartella(c);
 
       // la scheda dell'accettazione nella sua cartella, con i dati di oggi e i lavori richiesti
@@ -229,7 +322,6 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
 
   @override
   Widget build(BuildContext context) {
-    final m = modelloScelto;
     return Scaffold(
       body: Column(children: [
         TestataSemplice(titolo: 'Nuova accettazione', indietro: () => Navigator.maybePop(context)),
@@ -288,8 +380,33 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
               const SizedBox(height: 14),
               CardTk(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  TitoloSezione(m?.icona == 'auto' ? 'Vettura' : 'Dati del cliente'),
+                  TitoloSezione(titoloMezzo),
+                  if (_mezzi.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Wrap(spacing: 8, runSpacing: 8, children: [
+                      for (var i = 0; i < _mezzi.length; i++)
+                        // tocco lungo: si toglie dall'archivio del cliente (venduta, rottamata…)
+                        GestureDetector(
+                          onLongPress: () => _togli(i),
+                          child: ChoiceChip(
+                            label: Text(nomeMezzo(_mezzi[i])),
+                            selected: _scelto == i,
+                            onSelected: (_) => _scegli(i),
+                          ),
+                        ),
+                      ChoiceChip(
+                        avatar: _scelto == null ? null : const Icon(Icons.add_rounded, size: 18),
+                        label: const Text('Aggiungi'),
+                        selected: _scelto == null,
+                        onSelected: (_) => _scegli(null),
+                      ),
+                    ]),
+                    const SizedBox(height: 6),
+                    const Text('Tocca per scegliere; tieni premuto per toglierla dall\'elenco.',
+                        style: TextStyle(color: grigio500, fontSize: 12)),
+                  ],
                   EditorCampi(_campi, key: ValueKey(_versione)),
+                  if (_scelto != null && _cliente != null) LavoriDelMezzo(_cliente!, _mezzi[_scelto!]),
                 ]),
               ),
               const SizedBox(height: 14),

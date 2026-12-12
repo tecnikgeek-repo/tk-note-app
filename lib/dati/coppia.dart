@@ -43,7 +43,8 @@ class ClienteCoppia {
         telefono: s('telefono'),
         email: s('email'),
         indirizzo: s('indirizzo'),
-        campi: s('campi'),
+        // le vetture viaggiano in «mezzi» (dalla 1.10.16); le versioni di prima mandavano una vettura sola in «campi»
+        campi: s('mezzi').isNotEmpty ? s('mezzi') : s('campi'),
         agg: s('agg'),
       );
     } catch (_) {
@@ -69,7 +70,7 @@ class ClienteCoppia {
     telefono: m['telefono'] ?? '',
     email: m['email'] ?? '',
     indirizzo: m['indirizzo'] ?? '',
-    campi: m['campi'] ?? '',
+    campi: (m['mezzi'] ?? '').isNotEmpty ? m['mezzi']! : m['campi'] ?? '',
     agg: m['agg'] ?? '',
   );
 
@@ -80,7 +81,9 @@ class ClienteCoppia {
     'telefono': telefono,
     'email': email,
     'indirizzo': indirizzo,
-    'campi': campi,
+    // «campi» vuoto: le versioni di prima lo leggevano come una vettura sola e avrebbero mischiato le vetture
+    'campi': '',
+    'mezzi': campi,
     'agg': agg,
   };
 
@@ -109,7 +112,7 @@ Future<Cartella> cartellaDelCliente(Archivio a, ClienteCoppia c) async {
         telefono: c.telefono,
         email: c.email,
         indirizzo: c.indirizzo,
-        campi: scriviCampi(leggiCampi(c.campi)),
+        campi: scriviMezzi(leggiMezzi(c.campi)),
         rifClienti: c.uid,
       ),
     );
@@ -184,11 +187,9 @@ Future<Cartella> _completaCartella(Archivio a, Cartella trovata, ClienteCoppia c
     trovata.indirizzo = c.indirizzo;
     cambiata = true;
   }
-  // gli altri dati più recenti di quelli di qui sostituiscono i vecchi; altrimenti riempiono solo i vuoti
-  final campi = (int.tryParse(c.agg) ?? 0) > trovata.agg
-      ? aggiornaCampi(trovata.campi, leggiCampi(c.campi))
-      : completaCampi(trovata.campi, c.campi);
-  if (campi != scriviCampi(leggiCampi(trovata.campi))) {
+  // le vetture: quelle nuove si aggiungono; per le altre i dati più recenti sostituiscono, i vecchi riempiono i vuoti
+  final campi = unisciMezzi(trovata.campi, c.campi, vinceArrivato: (int.tryParse(c.agg) ?? 0) > trovata.agg);
+  if (campi != scriviMezzi(leggiMezzi(trovata.campi))) {
     trovata.campi = campi;
     cambiata = true;
   }

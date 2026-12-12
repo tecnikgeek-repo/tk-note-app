@@ -33,20 +33,24 @@ void main() {
     expect(a.tutteCartelle.where((x) => x.cestinata == 0).length, 1);
   });
 
-  test('altri dati: i più recenti sostituiscono, i vecchi riempiono solo i vuoti', () async {
+  test('vetture: i dati più recenti sostituiscono, i vecchi riempiono i vuoti, quelle nuove si aggiungono', () async {
     final a = await archivioDiProva();
     final c = await cartellaDelCliente(a, ClienteCoppia(uid: 'cli9', nome: 'Luca Verdi', campi: 'Targa: CD456EF\nKm: 80.000'));
     expect(c.campi, 'Targa: CD456EF\nKm: 80.000');
     expect(ClienteCoppia.daCartella(c).agg, '${c.agg}');
+    // le vetture viaggiano in «mezzi»; «campi» resta vuoto per le versioni di prima
+    expect(ClienteCoppia.daCartella(c).mappa['mezzi'], 'Targa: CD456EF\nKm: 80.000');
+    expect(ClienteCoppia.daCartella(c).mappa['campi'], '');
     // vecchio: i km restano, il colore che mancava si aggiunge
-    var x = await cartellaDelCliente(a, ClienteCoppia(uid: 'cli9', campi: 'Km: 50.000\nColore: rosso', agg: '1'));
+    var x = await cartellaDelCliente(a, ClienteCoppia(uid: 'cli9', campi: 'Targa: CD 456 EF\nKm: 50.000\nColore: rosso', agg: '1'));
     expect(x.campi, 'Targa: CD456EF\nKm: 80.000\nColore: rosso');
-    // più recente (accettazione fatta in tk-clienti): i km nuovi arrivano
-    x = await cartellaDelCliente(a, ClienteCoppia(uid: 'cli9', campi: 'Km: 95.000', agg: '${x.agg + 1000}'));
-    expect(x.campi, 'Targa: CD456EF\nKm: 95.000\nColore: rosso');
+    // più recente (accettazione fatta in tk-clienti): i km nuovi arrivano, e una seconda vettura si aggiunge
+    x = await cartellaDelCliente(a,
+        ClienteCoppia.daMappa({'uid': 'cli9', 'mezzi': 'Targa: CD456EF\nKm: 95.000\n\nTarga: ZZ999ZZ\nModello: Fiat Panda', 'agg': '${x.agg + 1000}'}));
+    expect(x.campi, 'Targa: CD456EF\nKm: 95.000\nColore: rosso\n\nTarga: ZZ999ZZ\nModello: Fiat Panda');
     // uguale: niente da salvare, niente rimbalzi
     final prima = x.agg;
-    x = await cartellaDelCliente(a, ClienteCoppia(uid: 'cli9', campi: 'Km: 95.000', agg: '${prima + 5000}'));
+    x = await cartellaDelCliente(a, ClienteCoppia(uid: 'cli9', campi: 'Targa: ZZ999ZZ\nModello: Fiat Panda', agg: '${prima + 5000}'));
     expect(x.agg, prima);
   });
 
