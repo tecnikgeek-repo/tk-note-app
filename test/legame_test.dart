@@ -33,6 +33,23 @@ void main() {
     expect(a.tutteCartelle.where((x) => x.cestinata == 0).length, 1);
   });
 
+  test('altri dati: i più recenti sostituiscono, i vecchi riempiono solo i vuoti', () async {
+    final a = await archivioDiProva();
+    final c = await cartellaDelCliente(a, ClienteCoppia(uid: 'cli9', nome: 'Luca Verdi', campi: 'Targa: CD456EF\nKm: 80.000'));
+    expect(c.campi, 'Targa: CD456EF\nKm: 80.000');
+    expect(ClienteCoppia.daCartella(c).agg, '${c.agg}');
+    // vecchio: i km restano, il colore che mancava si aggiunge
+    var x = await cartellaDelCliente(a, ClienteCoppia(uid: 'cli9', campi: 'Km: 50.000\nColore: rosso', agg: '1'));
+    expect(x.campi, 'Targa: CD456EF\nKm: 80.000\nColore: rosso');
+    // più recente (accettazione fatta in tk-clienti): i km nuovi arrivano
+    x = await cartellaDelCliente(a, ClienteCoppia(uid: 'cli9', campi: 'Km: 95.000', agg: '${x.agg + 1000}'));
+    expect(x.campi, 'Targa: CD456EF\nKm: 95.000\nColore: rosso');
+    // uguale: niente da salvare, niente rimbalzi
+    final prima = x.agg;
+    x = await cartellaDelCliente(a, ClienteCoppia(uid: 'cli9', campi: 'Km: 95.000', agg: '${prima + 5000}'));
+    expect(x.agg, prima);
+  });
+
   test('il legame resta nei dati che si sincronizzano', () async {
     final a = await archivioDiProva();
     final c = await cartellaDelCliente(a, ClienteCoppia(uid: 'cli2', nome: 'Anna'));

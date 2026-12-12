@@ -25,10 +25,12 @@ class ClienteCoppia {
     this.email = '',
     this.indirizzo = '',
     this.campi = '',
+    this.agg = '',
   });
 
-  /// [campi] = gli altri dati del cliente, righe «Nome: valore» (vedi campi_cliente.dart).
-  String uid, rif, nome, telefono, email, indirizzo, campi;
+  /// [campi] = gli altri dati del cliente, righe «Nome: valore» (vedi campi_cliente.dart); [agg] = l'ultima
+  /// modifica (ms): gli altri dati più recenti sostituiscono i vecchi (i km cambiano).
+  String uid, rif, nome, telefono, email, indirizzo, campi, agg;
 
   factory ClienteCoppia.daJson(String? t) {
     try {
@@ -42,6 +44,7 @@ class ClienteCoppia {
         email: s('email'),
         indirizzo: s('indirizzo'),
         campi: s('campi'),
+        agg: s('agg'),
       );
     } catch (_) {
       return ClienteCoppia();
@@ -56,6 +59,7 @@ class ClienteCoppia {
     email: c.email,
     indirizzo: c.indirizzo,
     campi: c.campi,
+    agg: '${c.agg}',
   );
 
   factory ClienteCoppia.daMappa(Map<String, String> m) => ClienteCoppia(
@@ -66,6 +70,7 @@ class ClienteCoppia {
     email: m['email'] ?? '',
     indirizzo: m['indirizzo'] ?? '',
     campi: m['campi'] ?? '',
+    agg: m['agg'] ?? '',
   );
 
   Map<String, String> get mappa => {
@@ -76,6 +81,7 @@ class ClienteCoppia {
     'email': email,
     'indirizzo': indirizzo,
     'campi': campi,
+    'agg': agg,
   };
 
   String get json => jsonEncode(mappa);
@@ -178,7 +184,10 @@ Future<Cartella> _completaCartella(Archivio a, Cartella trovata, ClienteCoppia c
     trovata.indirizzo = c.indirizzo;
     cambiata = true;
   }
-  final campi = completaCampi(trovata.campi, c.campi);
+  // gli altri dati più recenti di quelli di qui sostituiscono i vecchi; altrimenti riempiono solo i vuoti
+  final campi = (int.tryParse(c.agg) ?? 0) > trovata.agg
+      ? aggiornaCampi(trovata.campi, leggiCampi(c.campi))
+      : completaCampi(trovata.campi, c.campi);
   if (campi != scriviCampi(leggiCampi(trovata.campi))) {
     trovata.campi = campi;
     cambiata = true;
@@ -236,7 +245,11 @@ Future<EsitoArrivo> eseguiArrivo(Archivio a, Map<String, dynamic> m, {required i
       } catch (_) {}
       return EsitoArrivo(
         c,
-        uguale != null ? 'Preventivo aggiornato in «${c.nome}»' : 'Preventivo messo in «${c.nome}»',
+        nome.toLowerCase().startsWith('accettazione')
+            ? 'Accettazione messa in «${c.nome}»'
+            : uguale != null
+            ? 'Preventivo aggiornato in «${c.nome}»'
+            : 'Preventivo messo in «${c.nome}»',
       );
     case 'conto':
       final titolo = (m['titolo'] as String?)?.trim() ?? '';
