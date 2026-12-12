@@ -1,3 +1,4 @@
+import 'dart:async';
 // Anteprime delle schermate (caratteri veri) in build/anteprime/, per controllarle senza telefono.
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -224,6 +225,58 @@ void main() {
     expect(s.campi.firstWhere((x) => x.nome == 'Targa').valore, 'ZZ999ZZ');
     expect(s.righe.map((r) => r.testi.join(' ').trim()), ['Tagliando', 'Cambio gomme']);
     expect(s.note, 'Vibra in autostrada');
+    expect(s.numero, isNotEmpty);
+    final primo = s.numero;
+    String pdfDel(String num) => 'Accettazione n. $num';
+    expect(archivio.documentiIn(c.id).where((d) => d.nome.startsWith(pdfDel(primo))).length, 1, reason: 'PDF salvato da solo');
+
+    // seconda accettazione dello stesso cliente: la vettura si sceglie, i km restano vuoti, il numero è il prossimo
+    await t.pumpWidget(MaterialApp(home: SchermataAccettazione(cartella: c)));
+    await t.pump(const Duration(milliseconds: 300));
+    final km = t.widget<TextField>(find.widgetWithText(TextField, 'Km'));
+    expect(km.controller!.text, '', reason: 'i km sono quelli di oggi');
+    final targa = t.widget<TextField>(find.widgetWithText(TextField, 'Targa'));
+    expect(targa.controller!.text, 'ZZ999ZZ');
+    final numero = t.widget<TextField>(find.byType(TextField).first);
+    expect(numero.controller!.text, '${int.parse(primo) + 1}');
+    // stesso numero della prima = correzione: si sovrascrive, accettazione e PDF
+    await t.enterText(find.byType(TextField).first, primo);
+    await t.pump();
+    expect(find.textContaining('salvando la correggi'), findsOneWidget);
+    await t.enterText(find.widgetWithText(TextField, 'Km'), '80.500');
+    await t.enterText(find.widgetWithText(TextField, 'Cosa ha notato il cliente, es. rumore quando frena'), 'Vibra a 120 all\'ora');
+    await t.runAsync(() async {
+      await t.tap(find.text('Salva e apri la scheda'));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
+    await t.pump(const Duration(milliseconds: 300));
+    final acc = accettazioni().where((x) => x.$1.cartella == c.id).toList();
+    expect(acc.length, 1, reason: 'stesso numero: nessuna accettazione in più');
+    expect(acc.single.$2.note, 'Vibra a 120 all\'ora');
+    expect(archivio.documentiIn(c.id).where((d) => d.nome.startsWith(pdfDel(primo))).length, 1, reason: 'PDF sovrascritto');
+
+    // dall'accettazione la scheda dei lavori: stesso numero, stessa vettura, i lavori come righe
+    late BuildContext ctx;
+    await t.pumpWidget(MaterialApp(home: Builder(builder: (c) {
+      ctx = c;
+      return const SizedBox();
+    })));
+    expect(accettazioniDaLavorare(c.id).length, 1);
+    await t.runAsync(() async {
+      unawaited(schedaDaAccettazione(ctx, acc.single.$1));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
+    await t.pump(const Duration(milliseconds: 300));
+    final lavori = archivio.tutteNote
+        .where((x) => x.cartella == c.id && x.scheda)
+        .map((x) => Scheda.daTesto(x.testo))
+        .where((x) => !x.accettazione)
+        .single;
+    expect(lavori.numero, primo);
+    expect(lavori.campi.firstWhere((x) => x.nome == 'Targa').valore, 'ZZ999ZZ');
+    expect(lavori.righe.map((r) => r.testi.join(' ').trim()), ['Tagliando', 'Cambio gomme']);
+    expect(accettazioniDaLavorare(c.id), isEmpty);
+    expect(lavori.titolo, 'Manutenzione auto n. $primo');
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 2));
   });

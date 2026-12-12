@@ -13,35 +13,36 @@ import '../dati/conto.dart';
 import '../dati/modelli.dart';
 import '../dati/scheda.dart';
 import '../tema.dart';
+import 'accettazione.dart' show schedaDaAccettazione, schedaLavoriNumero;
 import 'comuni.dart';
 import 'conto.dart';
 import 'scegli_giorno.dart';
 import 'stampa.dart';
 
 IconData iconaSettore(String i) => switch (i) {
-      'auto' => Icons.directions_car_rounded,
-      'moto' => Icons.two_wheeler_rounded,
-      'camion' => Icons.local_shipping_rounded,
-      'barca' => Icons.directions_boat_rounded,
-      'bici' => Icons.pedal_bike_rounded,
-      'edilizia' => Icons.foundation_rounded,
-      'idraulica' => Icons.plumbing_rounded,
-      'elettrico' => Icons.electrical_services_rounded,
-      'clima' => Icons.ac_unit_rounded,
-      'pittura' => Icons.format_paint_rounded,
-      'falegname' => Icons.carpenter_rounded,
-      'verde' => Icons.yard_rounded,
-      'pulizie' => Icons.cleaning_services_rounded,
-      'pc' => Icons.computer_rounded,
-      'telefono' => Icons.smartphone_rounded,
-      'elettrodomestico' => Icons.kitchen_rounded,
-      'spesa' => Icons.shopping_basket_rounded,
-      'cibo' => Icons.restaurant_rounded,
-      'estetica' => Icons.content_cut_rounded,
-      'animali' => Icons.pets_rounded,
-      'noleggio' => Icons.key_rounded,
-      _ => Icons.handyman_rounded,
-    };
+  'auto' => Icons.directions_car_rounded,
+  'moto' => Icons.two_wheeler_rounded,
+  'camion' => Icons.local_shipping_rounded,
+  'barca' => Icons.directions_boat_rounded,
+  'bici' => Icons.pedal_bike_rounded,
+  'edilizia' => Icons.foundation_rounded,
+  'idraulica' => Icons.plumbing_rounded,
+  'elettrico' => Icons.electrical_services_rounded,
+  'clima' => Icons.ac_unit_rounded,
+  'pittura' => Icons.format_paint_rounded,
+  'falegname' => Icons.carpenter_rounded,
+  'verde' => Icons.yard_rounded,
+  'pulizie' => Icons.cleaning_services_rounded,
+  'pc' => Icons.computer_rounded,
+  'telefono' => Icons.smartphone_rounded,
+  'elettrodomestico' => Icons.kitchen_rounded,
+  'spesa' => Icons.shopping_basket_rounded,
+  'cibo' => Icons.restaurant_rounded,
+  'estetica' => Icons.content_cut_rounded,
+  'animali' => Icons.pets_rounded,
+  'noleggio' => Icons.key_rounded,
+  _ => Icons.handyman_rounded,
+};
 
 List<Modello> get modelli => tuttiIModelli(Modello.leggi(impostazioni.modelliPersonali));
 
@@ -75,56 +76,76 @@ Future<Modello?> scegliSettore(BuildContext context, {bool primoAvvio = false}) 
     isDismissible: !primoAvvio,
     constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * .88),
     builder: (c) => SafeArea(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Padding(
-          padding: EdgeInsets.fromLTRB(20, 0, 20, 4),
-          child: Text('Di cosa ti occupi?', style: TextStyle(color: navy, fontSize: 18, fontWeight: FontWeight.w800)),
-        ),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
-          child: Text(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 0, 20, 4),
+            child: Text(
+              'Di cosa ti occupi?',
+              style: TextStyle(color: navy, fontSize: 18, fontWeight: FontWeight.w800),
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Text(
               'Le schede lavori nascono con i campi giusti per il tuo lavoro (per l\'officina: targa, km, ricambi). '
               'Puoi cambiarli e aggiungerne quando vuoi.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: grigio500, fontSize: 13.5, height: 1.35)),
-        ),
-        Flexible(
-          child: ListView(shrinkWrap: true, children: [
-            for (final m in l)
-              ListTile(
-                leading: Icon(iconaSettore(m.icona), color: m.id == impostazioni.settore ? accento : grigio500),
-                title: Text(m.settore, style: const TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: Text([m.nomeScheda, ...m.campi].join(' · '),
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: grigio500)),
-                trailing: m.id == impostazioni.settore ? const Icon(Icons.check_rounded, color: accento) : null,
-                onTap: () => Navigator.pop(c, m.id),
-              ),
-            ListTile(
-              leading: const Icon(Icons.add_circle_outline_rounded, color: accento),
-              title: const Text('Il mio settore non c\'è: lo creo io',
-                  style: TextStyle(color: accentoScuro, fontWeight: FontWeight.w700)),
-              onTap: () => Navigator.pop(c, '+'),
+              style: TextStyle(color: grigio500, fontSize: 13.5, height: 1.35),
             ),
-            if (primoAvvio)
-              ListTile(
-                leading: const Icon(Icons.skip_next_rounded, color: grigio500),
-                title: const Text('Salta (scheda generica)', style: TextStyle(color: grigio500, fontWeight: FontWeight.w600)),
-                onTap: () => Navigator.pop(c, 'generico'),
-              ),
-            const SizedBox(height: 8),
-          ]),
-        ),
-      ]),
+          ),
+          Flexible(
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                for (final m in l)
+                  ListTile(
+                    leading: Icon(iconaSettore(m.icona), color: m.id == impostazioni.settore ? accento : grigio500),
+                    title: Text(m.settore, style: const TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text(
+                      [m.nomeScheda, ...m.campi].join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: grigio500),
+                    ),
+                    trailing: m.id == impostazioni.settore ? const Icon(Icons.check_rounded, color: accento) : null,
+                    onTap: () => Navigator.pop(c, m.id),
+                  ),
+                ListTile(
+                  leading: const Icon(Icons.add_circle_outline_rounded, color: accento),
+                  title: const Text(
+                    'Il mio settore non c\'è: lo creo io',
+                    style: TextStyle(color: accentoScuro, fontWeight: FontWeight.w700),
+                  ),
+                  onTap: () => Navigator.pop(c, '+'),
+                ),
+                if (primoAvvio)
+                  ListTile(
+                    leading: const Icon(Icons.skip_next_rounded, color: grigio500),
+                    title: const Text(
+                      'Salta (scheda generica)',
+                      style: TextStyle(color: grigio500, fontWeight: FontWeight.w600),
+                    ),
+                    onTap: () => Navigator.pop(c, 'generico'),
+                  ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        ],
+      ),
     ),
   );
   if (s == null || !context.mounted) return null;
   if (s == '+') {
     final nuovo = Modello(
-        id: 'mio-${DateTime.now().millisecondsSinceEpoch}',
-        settore: '',
-        nomeScheda: 'Scheda lavori',
-        campi: ['Oggetto'],
-        colonne: ['Descrizione']);
+      id: 'mio-${DateTime.now().millisecondsSinceEpoch}',
+      settore: '',
+      nomeScheda: 'Scheda lavori',
+      campi: ['Oggetto'],
+      colonne: ['Descrizione'],
+    );
     final m = await vai<Modello>(context, SchermataModello(nuovo, nuovo: true));
     if (m == null) return null;
     await impostazioni.impostaSettore(m.id);
@@ -138,6 +159,32 @@ Future<Modello?> scegliSettore(BuildContext context, {bool primoAvvio = false}) 
 Future<Modello?> modelloPerNuova(BuildContext context) async => modelloScelto ?? await scegliSettore(context);
 
 // ───────────────────────── pannello della scheda ─────────────────────────
+
+/// Il nome del PDF: con il numero («Accettazione n. 12 AB123CD.pdf») resta lo stesso anche se si corregge, così
+/// il PDF si sovrascrive; senza numero, nome, oggetto e data come prima.
+String nomeFileScheda(Scheda s) {
+  final pezzi =
+      (s.numero.trim().isNotEmpty
+              ? [s.titolo, s.oggetto]
+              : [s.nome, s.oggetto, giornoScritto(s.data).replaceAll('/', '-')])
+          .where((p) => p.trim().isNotEmpty);
+  return '${pezzi.join(' ').replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim()}.pdf';
+}
+
+/// Salva il PDF della scheda nella cartella del cliente: se c'è già (stesso nome) si sovrascrive. True = aggiornato.
+Future<bool> salvaPdfScheda(Nota n, Scheda s) async {
+  final c = archivio.cartella(n.cartella);
+  if (c == null) return false;
+  final pdf = await pdfDaScheda(s, cliente: c.nome, contatti: [c.telefono, c.email, c.indirizzo]);
+  final nome = nomeFileScheda(s);
+  final uguale = archivio.documentiIn(c.id).where((d) => d.nome.toLowerCase() == nome.toLowerCase()).firstOrNull;
+  if (uguale != null) {
+    await archivio.sostituisciDocumento(uguale, Stream.value(pdf));
+  } else {
+    await archivio.aggiungiDocumento(c.id, nome, Stream.value(pdf));
+  }
+  return uguale != null;
+}
 
 class PannelloScheda extends StatefulWidget {
   const PannelloScheda(this.scheda, {super.key, required this.nota, required this.colore, required this.cambiato});
@@ -153,9 +200,9 @@ class PannelloScheda extends StatefulWidget {
 
 class _Riga {
   _Riga(this.r, int colonne)
-      : testi = [for (var i = 0; i < colonne; i++) TextEditingController(text: i < r.testi.length ? r.testi[i] : '')],
-        quantita = TextEditingController(text: r.quantita),
-        prezzo = TextEditingController(text: importoNelCampo(r.prezzo));
+    : testi = [for (var i = 0; i < colonne; i++) TextEditingController(text: i < r.testi.length ? r.testi[i] : '')],
+      quantita = TextEditingController(text: r.quantita),
+      prezzo = TextEditingController(text: importoNelCampo(r.prezzo));
   final RigaScheda r;
   final List<TextEditingController> testi;
   final TextEditingController quantita, prezzo;
@@ -213,8 +260,12 @@ class _PannelloSchedaState extends State<PannelloScheda> {
 
   Future<void> _togliRiga(_Riga r) async {
     if (!r.r.vuota &&
-        !await conferma(context, 'Togliere questa riga?', r.r.testi.where((t) => t.trim().isNotEmpty).join(' — '),
-            si: 'Togli')) {
+        !await conferma(
+          context,
+          'Togliere questa riga?',
+          r.r.testi.where((t) => t.trim().isNotEmpty).join(' — '),
+          si: 'Togli',
+        )) {
       return;
     }
     s.righe.remove(r.r);
@@ -235,10 +286,7 @@ class _PannelloSchedaState extends State<PannelloScheda> {
     return c == null ? const [] : [c.telefono, c.email, c.indirizzo];
   }
 
-  String get _nomeFile {
-    final pezzi = [s.nome, s.oggetto, giornoScritto(s.data).replaceAll('/', '-')].where((p) => p.trim().isNotEmpty);
-    return '${pezzi.join(' ').replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim()}.pdf';
-  }
+  String get _nomeFile => nomeFileScheda(s);
 
   Future<void> _stampa() async {
     try {
@@ -261,28 +309,27 @@ class _PannelloSchedaState extends State<PannelloScheda> {
         await SharePlus.instance.share(ShareParams(text: s.riepilogo(_cliente)));
         return;
       }
-      final pdf = await pdfDaScheda(s, cliente: _cliente, contatti: _contatti);
       if (scelta == 'salva') {
         // la stessa scheda salvata di nuovo: il PDF di prima si aggiorna, non se ne aggiunge un altro
-        final uguale = archivio
-            .documentiIn(widget.nota.cartella!)
-            .where((d) => d.nome.toLowerCase() == _nomeFile.toLowerCase())
-            .firstOrNull;
-        if (uguale != null) {
-          await archivio.sostituisciDocumento(uguale, Stream.value(pdf));
-        } else {
-          await archivio.aggiungiDocumento(widget.nota.cartella!, _nomeFile, Stream.value(pdf));
-        }
+        final aggiornato = await salvaPdfScheda(widget.nota, s);
         if (mounted) {
-          avviso(context,
-              'PDF ${uguale != null ? 'aggiornato' : 'salvato'} nella cartella di ${_cliente.isEmpty ? 'questo cliente' : _cliente}');
+          avviso(
+            context,
+            'PDF ${aggiornato ? 'aggiornato' : 'salvato'} nella cartella di ${_cliente.isEmpty ? 'questo cliente' : _cliente}',
+          );
         }
         return;
       }
+      final pdf = await pdfDaScheda(s, cliente: _cliente, contatti: _contatti);
       final dir = await getTemporaryDirectory();
       final f = await File('${dir.path}/schede/$_nomeFile').create(recursive: true);
       await f.writeAsBytes(pdf);
-      await SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: 'application/pdf')], text: s.nome));
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(f.path, mimeType: 'application/pdf')],
+          text: s.nome,
+        ),
+      );
     } catch (e) {
       if (mounted) avviso(context, fraseErrore('Non sono riuscito a preparare la scheda.', e));
     }
@@ -298,41 +345,54 @@ class _PannelloSchedaState extends State<PannelloScheda> {
         ? null
         : archivio.noteIn(widget.nota.cartella!).where((n) => n.conto && n.titolo.trim() == titolo).firstOrNull;
     if (gia != null) {
-      if (!await conferma(context, 'C\'è già il conto di questa scheda', 'Aggiorno l\'importo a ${euro(s.totale)}?',
-          si: 'Aggiorna', pericolo: false)) {
+      if (!await conferma(
+        context,
+        'C\'è già il conto di questa scheda',
+        'Aggiorno l\'importo a ${euro(s.totale)}?',
+        si: 'Aggiorna',
+        pericolo: false,
+      )) {
         return;
       }
       final c = Conto.daTesto(gia.testo)..importo = s.totale;
       gia.testo = c.testo;
       await archivio.salvaNota(gia);
     } else {
-      await archivio.salvaNota(Nota(
+      await archivio.salvaNota(
+        Nota(
           conto: true,
           cartella: widget.nota.cartella,
           titolo: titolo,
           colore: widget.nota.colore,
-          testo: Conto(importo: s.totale).testo));
+          testo: Conto(importo: s.totale).testo,
+        ),
+      );
     }
-    if (mounted) avviso(context, 'Conto da incassare di ${euro(s.totale)} ${gia == null ? 'creato' : 'aggiornato'} nella cartella');
+    if (mounted)
+      avviso(
+        context,
+        'Conto da incassare di ${euro(s.totale)} ${gia == null ? 'creato' : 'aggiornato'} nella cartella',
+      );
   }
 
   /// Cambia i campi e le colonne di questa scheda (e, se si vuole, del settore).
   Future<void> _cambiaCampi() async {
     final base = Modello(
-        id: modelloScelto?.id ?? 'generico',
-        settore: modelloScelto?.settore ?? 'Generico',
-        nomeScheda: s.nome,
-        campi: [for (final c in s.campi) c.nome],
-        colonne: [...s.colonne],
-        quantita: s.nomeQuantita,
-        icona: modelloScelto?.icona ?? 'lavoro');
+      id: modelloScelto?.id ?? 'generico',
+      settore: modelloScelto?.settore ?? 'Generico',
+      nomeScheda: s.nome,
+      campi: [for (final c in s.campi) c.nome],
+      colonne: [...s.colonne],
+      quantita: s.nomeQuantita,
+      icona: modelloScelto?.icona ?? 'lavoro',
+    );
     final m = await vai<Modello>(context, SchermataModello(base, perScheda: true));
     if (m == null || !mounted) return;
     // i valori seguono il loro campo per nome; quelli dei campi tolti restano nelle note, mai persi
     final vecchi = {for (final c in s.campi) c.nome: c.valore};
     final persi = <String>[
       for (final c in s.campi)
-        if (!m.campi.contains(c.nome) && c.valore.trim().isNotEmpty) '${c.nome}: ${c.valore.trim()}'
+        if (!m.campi.contains(c.nome) && c.valore.trim().isNotEmpty) '${c.nome}: ${c.valore.trim()}',
     ];
     final vecchieColonne = s.colonne;
     for (final r in s.righe) {
@@ -340,7 +400,7 @@ class _PannelloSchedaState extends State<PannelloScheda> {
         for (final nome in m.colonne)
           vecchieColonne.contains(nome) && vecchieColonne.indexOf(nome) < r.testi.length
               ? r.testi[vecchieColonne.indexOf(nome)]
-              : ''
+              : '',
       ];
     }
     s
@@ -363,173 +423,245 @@ class _PannelloSchedaState extends State<PannelloScheda> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const SizedBox(height: 6),
-      CardTk(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
-            Expanded(
-              child: Text(s.nome.toUpperCase(),
-                  style: TextStyle(color: widget.colore, fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: .7)),
-            ),
-            TextButton.icon(
-              onPressed: _cambiaCampi,
-              icon: const Icon(Icons.tune_rounded, size: 18),
-              label: const Text('Campi'),
-              style: TextButton.styleFrom(foregroundColor: grigio500, visualDensity: VisualDensity.compact),
-            ),
-          ]),
-          const SizedBox(height: 6),
-          InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: _data,
-            child: InputDecorator(
-              decoration: const InputDecoration(labelText: 'Data del lavoro', prefixIcon: Icon(Icons.event_rounded)),
-              child: Text(giornoScritto(s.data), style: const TextStyle(color: navy, fontWeight: FontWeight.w700)),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 6),
+        CardTk(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      s.titolo.toUpperCase(),
+                      style: TextStyle(
+                        color: widget.colore,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: .7,
+                      ),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: _cambiaCampi,
+                    icon: const Icon(Icons.tune_rounded, size: 18),
+                    label: const Text('Campi'),
+                    style: TextButton.styleFrom(foregroundColor: grigio500, visualDensity: VisualDensity.compact),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: _data,
+                child: InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: 'Data del lavoro',
+                    prefixIcon: Icon(Icons.event_rounded),
+                  ),
+                  child: Text(
+                    giornoScritto(s.data),
+                    style: const TextStyle(color: navy, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+              for (final (i, c) in s.campi.indexed) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _campi[i],
+                  textCapitalization: c.nome.toLowerCase().contains('targa')
+                      ? TextCapitalization.characters
+                      : TextCapitalization.sentences,
+                  keyboardType:
+                      RegExp(r'^(km|ore|ore motore|peso|persone|chilometri)$', caseSensitive: false).hasMatch(c.nome)
+                      ? TextInputType.number
+                      : TextInputType.text,
+                  textInputAction: TextInputAction.next,
+                  onChanged: (t) {
+                    c.valore = t;
+                    widget.cambiato();
+                  },
+                  decoration: InputDecoration(labelText: c.nome),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Row(
+            children: [
+              const TitoloSezione('Righe'),
+              const Spacer(),
+              TitoloSezione('${s.righe.where((r) => !r.vuota).length}'),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        for (final r in _righe) ...[_cartaRiga(r), const SizedBox(height: 10)],
+        BottoneTk(testo: 'Aggiungi una riga', icona: Icons.add_rounded, chiaro: true, onTap: _aggiungiRiga),
+        const SizedBox(height: 14),
+        CardTk(
+          child: Row(
+            children: [
+              const Text(
+                'TOTALE',
+                style: TextStyle(color: grigio500, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: .6),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    euro(s.totale),
+                    style: const TextStyle(color: navy, fontSize: 28, fontWeight: FontWeight.w900),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        CardTk(
+          child: TextField(
+            controller: _note,
+            maxLines: null,
+            minLines: 2,
+            textCapitalization: TextCapitalization.sentences,
+            onChanged: (t) {
+              s.note = t;
+              widget.cambiato();
+            },
+            decoration: InputDecoration(
+              labelText: s.accettazione ? 'Problema riferito dal cliente' : 'Note (garanzia, prossimo controllo…)',
+              alignLabelWithHint: true,
             ),
           ),
-          for (final (i, c) in s.campi.indexed) ...[
-            const SizedBox(height: 12),
-            TextField(
-              controller: _campi[i],
-              textCapitalization: c.nome.toLowerCase().contains('targa') ? TextCapitalization.characters : TextCapitalization.sentences,
-              keyboardType: RegExp(r'^(km|ore|ore motore|peso|persone|chilometri)$', caseSensitive: false).hasMatch(c.nome)
-                  ? TextInputType.number
-                  : TextInputType.text,
-              textInputAction: TextInputAction.next,
-              onChanged: (t) {
-                c.valore = t;
-                widget.cambiato();
-              },
-              decoration: InputDecoration(labelText: c.nome),
+        ),
+        const SizedBox(height: 16),
+        if (s.accettazione && widget.nota.cartella != null) ...[
+          BottoneTk(
+            testo: schedaLavoriNumero(widget.nota.cartella, s.numero) == null
+                ? 'Crea la scheda dei lavori'
+                : 'Apri la scheda dei lavori',
+            icona: Icons.build_rounded,
+            onTap: () async {
+              await schedaDaAccettazione(context, widget.nota);
+              if (mounted) setState(() {});
+            },
+          ),
+          const SizedBox(height: 10),
+        ],
+        BottoneTk(testo: 'Manda al cliente', icona: Icons.share_rounded, onTap: _manda),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: BottoneTk(testo: 'Stampa', icona: Icons.print_rounded, chiaro: true, onTap: _stampa),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: BottoneTk(
+                testo: 'Crea il conto',
+                icona: Icons.receipt_long_rounded,
+                chiaro: true,
+                onTap: _creaConto,
+              ),
             ),
           ],
-        ]),
-      ),
-      const SizedBox(height: 18),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: Row(children: [
-          const TitoloSezione('Righe'),
-          const Spacer(),
-          TitoloSezione('${s.righe.where((r) => !r.vuota).length}'),
-        ]),
-      ),
-      const SizedBox(height: 8),
-      for (final r in _righe) ...[
-        _cartaRiga(r),
-        const SizedBox(height: 10),
-      ],
-      BottoneTk(testo: 'Aggiungi una riga', icona: Icons.add_rounded, chiaro: true, onTap: _aggiungiRiga),
-      const SizedBox(height: 14),
-      CardTk(
-        child: Row(children: [
-          const Text('TOTALE', style: TextStyle(color: grigio500, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: .6)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerRight,
-              child: Text(euro(s.totale), style: const TextStyle(color: navy, fontSize: 28, fontWeight: FontWeight.w900)),
-            ),
-          ),
-        ]),
-      ),
-      const SizedBox(height: 12),
-      CardTk(
-        child: TextField(
-          controller: _note,
-          maxLines: null,
-          minLines: 2,
-          textCapitalization: TextCapitalization.sentences,
-          onChanged: (t) {
-            s.note = t;
-            widget.cambiato();
-          },
-          decoration: InputDecoration(
-              labelText: s.accettazione ? 'Problema riferito dal cliente' : 'Note (garanzia, prossimo controllo…)',
-              alignLabelWithHint: true),
         ),
-      ),
-      const SizedBox(height: 16),
-      BottoneTk(testo: 'Manda al cliente', icona: Icons.share_rounded, onTap: _manda),
-      const SizedBox(height: 10),
-      Row(children: [
-        Expanded(child: BottoneTk(testo: 'Stampa', icona: Icons.print_rounded, chiaro: true, onTap: _stampa)),
-        const SizedBox(width: 10),
-        Expanded(child: BottoneTk(testo: 'Crea il conto', icona: Icons.receipt_long_rounded, chiaro: true, onTap: _creaConto)),
-      ]),
-    ]);
+      ],
+    );
   }
 
   Widget _cartaRiga(_Riga r) {
     InputDecoration dec(String l, {String? errore}) => InputDecoration(labelText: l, isDense: true, errorText: errore);
     Widget campo(int k) => TextField(
-          controller: r.testi[k],
-          maxLines: null,
-          textCapitalization: s.colonne[k].toLowerCase() == 'codice' ? TextCapitalization.characters : TextCapitalization.sentences,
-          onChanged: (t) {
-            while (r.r.testi.length < s.colonne.length) {
-              r.r.testi.add('');
-            }
-            r.r.testi[k] = t;
-            widget.cambiato();
-          },
-          decoration: dec(s.colonne[k]),
-        );
+      controller: r.testi[k],
+      maxLines: null,
+      textCapitalization: s.colonne[k].toLowerCase() == 'codice'
+          ? TextCapitalization.characters
+          : TextCapitalization.sentences,
+      onChanged: (t) {
+        while (r.r.testi.length < s.colonne.length) {
+          r.r.testi.add('');
+        }
+        r.r.testi[k] = t;
+        widget.cambiato();
+      },
+      decoration: dec(s.colonne[k]),
+    );
     // tutta la larghezza della carta per i campi: sui telefoni stretti il prezzo non si taglia
     return CardTk(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: campo(0)),
-          IconButton(
-            tooltip: 'Togli la riga',
-            onPressed: () => _togliRiga(r),
-            icon: const Icon(Icons.close_rounded, color: grigio400, size: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: campo(0)),
+              IconButton(
+                tooltip: 'Togli la riga',
+                onPressed: () => _togliRiga(r),
+                icon: const Icon(Icons.close_rounded, color: grigio400, size: 20),
+              ),
+            ],
           ),
-        ]),
-        for (var k = 1; k < s.colonne.length; k++) ...[
+          for (var k = 1; k < s.colonne.length; k++) ...[const SizedBox(height: 8), campo(k)],
           const SizedBox(height: 8),
-          campo(k),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                flex: 2,
+                child: TextField(
+                  controller: r.quantita,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  onChanged: (t) {
+                    r.r.quantita = t.trim().isEmpty ? '1' : t.trim();
+                    _cambiato();
+                  },
+                  decoration: dec(s.nomeQuantita),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 3,
+                child: TextField(
+                  controller: r.prezzo,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  onChanged: (t) {
+                    final v = t.trim().isEmpty ? 0 : centesimiDa(t);
+                    r.errore = v == null ? 'Solo il prezzo, es. 12,50' : null;
+                    if (v != null) r.r.prezzo = v;
+                    _cambiato();
+                  },
+                  decoration: dec('Prezzo €', errore: r.errore),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              const Spacer(),
+              const Text(
+                'IMPORTO  ',
+                style: TextStyle(color: grigio500, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: .6),
+              ),
+              Text(
+                euro(r.r.importo),
+                style: const TextStyle(color: navy, fontSize: 15, fontWeight: FontWeight.w800),
+              ),
+            ],
+          ),
         ],
-        const SizedBox(height: 8),
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(
-            flex: 2,
-            child: TextField(
-              controller: r.quantita,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              onChanged: (t) {
-                r.r.quantita = t.trim().isEmpty ? '1' : t.trim();
-                _cambiato();
-              },
-              decoration: dec(s.nomeQuantita),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            flex: 3,
-            child: TextField(
-              controller: r.prezzo,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              onChanged: (t) {
-                final v = t.trim().isEmpty ? 0 : centesimiDa(t);
-                r.errore = v == null ? 'Solo il prezzo, es. 12,50' : null;
-                if (v != null) r.r.prezzo = v;
-                _cambiato();
-              },
-              decoration: dec('Prezzo €', errore: r.errore),
-            ),
-          ),
-        ]),
-        const SizedBox(height: 6),
-        Row(children: [
-          const Spacer(),
-          const Text('IMPORTO  ', style: TextStyle(color: grigio500, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: .6)),
-          Text(euro(r.r.importo), style: const TextStyle(color: navy, fontSize: 15, fontWeight: FontWeight.w800)),
-        ]),
-      ]),
+      ),
     );
   }
 }
@@ -569,7 +701,10 @@ class _SchermataModelloState extends State<SchermataModello> {
       context: context,
       builder: (d) => AlertDialog(
         backgroundColor: bianco,
-        title: Text(titolo, style: const TextStyle(color: navy, fontWeight: FontWeight.w800)),
+        title: Text(
+          titolo,
+          style: const TextStyle(color: navy, fontWeight: FontWeight.w800),
+        ),
         content: TextField(
           controller: c,
           autofocus: true,
@@ -595,33 +730,43 @@ class _SchermataModelloState extends State<SchermataModello> {
   Future<void> _salva() async {
     m
       ..settore = _settore.text.trim().isEmpty ? _scheda.text.trim() : _settore.text.trim()
-      ..nomeScheda = _scheda.text.replaceAll(RegExp(r'[:|•\n]'), ' ').trim().isEmpty ? 'Scheda lavori' : _scheda.text.trim()
-      ..quantita = _quantita.text.replaceAll(RegExp(r'[:|•\n]'), ' ').trim().isEmpty ? 'Quantità' : _quantita.text.trim();
+      ..nomeScheda = _scheda.text.replaceAll(RegExp(r'[:|•\n]'), ' ').trim().isEmpty
+          ? 'Scheda lavori'
+          : _scheda.text.trim()
+      ..quantita = _quantita.text.replaceAll(RegExp(r'[:|•\n]'), ' ').trim().isEmpty
+          ? 'Quantità'
+          : _quantita.text.trim();
     if (m.colonne.isEmpty) m.colonne.add('Descrizione');
     if (!widget.perScheda || _ancheProssime) await salvaModello(m);
     if (mounted) Navigator.pop(context, m);
   }
 
   Widget _elenco(String titolo, String spiegazione, List<String> l, String aggiungi) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(padding: const EdgeInsets.fromLTRB(4, 18, 4, 4), child: TitoloSezione(titolo)),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-            child: Text(spiegazione, style: const TextStyle(color: grigio500, fontSize: 13, height: 1.35)),
-          ),
-          CardTk(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Column(children: [
-              for (final (i, nome) in l.indexed)
-                ListTile(
-                  dense: true,
-                  title: Text(nome, style: const TextStyle(color: navy, fontWeight: FontWeight.w700, fontSize: 15)),
-                  onTap: () async {
-                    final n = await _nome('Cambia il nome', nome);
-                    if (n != null) setState(() => l[i] = n);
-                  },
-                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(padding: const EdgeInsets.fromLTRB(4, 18, 4, 4), child: TitoloSezione(titolo)),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+        child: Text(spiegazione, style: const TextStyle(color: grigio500, fontSize: 13, height: 1.35)),
+      ),
+      CardTk(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(
+          children: [
+            for (final (i, nome) in l.indexed)
+              ListTile(
+                dense: true,
+                title: Text(
+                  nome,
+                  style: const TextStyle(color: navy, fontWeight: FontWeight.w700, fontSize: 15),
+                ),
+                onTap: () async {
+                  final n = await _nome('Cambia il nome', nome);
+                  if (n != null) setState(() => l[i] = n);
+                },
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
                     IconButton(
                       tooltip: 'Più su',
                       onPressed: i == 0 ? null : () => setState(() => l.insert(i - 1, l.removeAt(i))),
@@ -632,38 +777,45 @@ class _SchermataModelloState extends State<SchermataModello> {
                       onPressed: () => setState(() => l.removeAt(i)),
                       icon: const Icon(Icons.delete_outline_rounded, size: 19, color: rosso),
                     ),
-                  ]),
+                  ],
                 ),
-              ListTile(
-                dense: true,
-                leading: const Icon(Icons.add_rounded, color: accento),
-                title: Text(aggiungi, style: const TextStyle(color: accentoScuro, fontWeight: FontWeight.w700)),
-                onTap: () async {
-                  final n = await _nome(aggiungi);
-                  if (n != null && !l.contains(n)) setState(() => l.add(n));
-                },
               ),
-            ]),
-          ),
-        ],
-      );
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.add_rounded, color: accento),
+              title: Text(
+                aggiungi,
+                style: const TextStyle(color: accentoScuro, fontWeight: FontWeight.w700),
+              ),
+              onTap: () async {
+                final n = await _nome(aggiungi);
+                if (n != null && !l.contains(n)) setState(() => l.add(n));
+              },
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        backgroundColor: grigio50,
-        body: Column(children: [
-          Testata(
-            titolo: widget.nuovo ? 'Nuovo settore' : (widget.perScheda ? 'Campi della scheda' : 'Campi del settore'),
-            logo: false,
-            indietro: () => Navigator.maybePop(context),
-            azioni: [AzioneTk(Icons.check_rounded, 'Salva', _salva)],
-          ),
-          Expanded(
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(16, 14, 16, 30 + MediaQuery.of(context).padding.bottom),
-              children: [
-                CardTk(
-                  child: Column(children: [
+    backgroundColor: grigio50,
+    body: Column(
+      children: [
+        Testata(
+          titolo: widget.nuovo ? 'Nuovo settore' : (widget.perScheda ? 'Campi della scheda' : 'Campi del settore'),
+          logo: false,
+          indietro: () => Navigator.maybePop(context),
+          azioni: [AzioneTk(Icons.check_rounded, 'Salva', _salva)],
+        ),
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(16, 14, 16, 30 + MediaQuery.of(context).padding.bottom),
+            children: [
+              CardTk(
+                child: Column(
+                  children: [
                     if (!widget.perScheda) ...[
                       TextField(
                         controller: _settore,
@@ -677,38 +829,50 @@ class _SchermataModelloState extends State<SchermataModello> {
                       textCapitalization: TextCapitalization.sentences,
                       decoration: const InputDecoration(labelText: 'Nome della scheda (es. Manutenzione auto)'),
                     ),
-                  ]),
+                  ],
                 ),
-                _elenco('Campi in alto', 'Quello che scrivi una volta per lavoro: targa, km, indirizzo, dispositivo…', m.campi,
-                    'Aggiungi un campo'),
-                _elenco('Colonne delle righe', 'Le colonne di ogni riga, prima di quantità e prezzo: codice, descrizione…',
-                    m.colonne, 'Aggiungi una colonna'),
-                Padding(padding: const EdgeInsets.fromLTRB(4, 18, 4, 8), child: const TitoloSezione('Quantità')),
+              ),
+              _elenco(
+                'Campi in alto',
+                'Quello che scrivi una volta per lavoro: targa, km, indirizzo, dispositivo…',
+                m.campi,
+                'Aggiungi un campo',
+              ),
+              _elenco(
+                'Colonne delle righe',
+                'Le colonne di ogni riga, prima di quantità e prezzo: codice, descrizione…',
+                m.colonne,
+                'Aggiungi una colonna',
+              ),
+              Padding(padding: const EdgeInsets.fromLTRB(4, 18, 4, 8), child: const TitoloSezione('Quantità')),
+              CardTk(
+                child: TextField(
+                  controller: _quantita,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(labelText: 'Come si chiama (Quantità, Ore, Mq, Giorni…)'),
+                ),
+              ),
+              if (widget.perScheda) ...[
+                const SizedBox(height: 14),
                 CardTk(
-                  child: TextField(
-                    controller: _quantita,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: const InputDecoration(labelText: 'Come si chiama (Quantità, Ore, Mq, Giorni…)'),
-                  ),
-                ),
-                if (widget.perScheda) ...[
-                  const SizedBox(height: 14),
-                  CardTk(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    child: SwitchListTile(
-                      value: _ancheProssime,
-                      activeThumbColor: accento,
-                      onChanged: (v) => setState(() => _ancheProssime = v),
-                      title: const Text('Usali anche per le prossime schede',
-                          style: TextStyle(color: navy, fontWeight: FontWeight.w700)),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  child: SwitchListTile(
+                    value: _ancheProssime,
+                    activeThumbColor: accento,
+                    onChanged: (v) => setState(() => _ancheProssime = v),
+                    title: const Text(
+                      'Usali anche per le prossime schede',
+                      style: TextStyle(color: navy, fontWeight: FontWeight.w700),
                     ),
                   ),
-                ],
-                const SizedBox(height: 18),
-                BottoneTk(testo: 'Salva', icona: Icons.check_rounded, onTap: _salva),
+                ),
               ],
-            ),
+              const SizedBox(height: 18),
+              BottoneTk(testo: 'Salva', icona: Icons.check_rounded, onTap: _salva),
+            ],
           ),
-        ]),
-      );
+        ),
+      ],
+    ),
+  );
 }

@@ -152,7 +152,7 @@ Future<void> salvaCopia(BuildContext context, Documento d) async {
 
 Future<Uint8List> pdfDaScheda(Scheda s,
     {String cliente = '', List<String> contatti = const [], Map<String, String>? intestazione}) async {
-  final doc = pw.Document(theme: await _tema(), title: s.nome);
+  final doc = pw.Document(theme: await _tema(), title: s.titolo);
   final dati = intestazione ?? impostazioni.intestazione;
   final (attivita, righeAttivita) = righeIntestazione(dati);
   final piede = [if ((dati['iban'] ?? '').trim().isNotEmpty) 'IBAN ${dati['iban']!.trim()}', (dati['noteFooter'] ?? '').trim()]
@@ -192,7 +192,7 @@ Future<Uint8List> pdfDaScheda(Scheda s,
       pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
         pw.Expanded(
           child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            pw.Text(s.nome, style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold, color: navyPdf)),
+            pw.Text(s.titolo, style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold, color: navyPdf)),
             pw.SizedBox(height: 3),
             pw.Text('Data: ${giornoScritto(s.data)}', style: const pw.TextStyle(fontSize: 10.5)),
           ]),

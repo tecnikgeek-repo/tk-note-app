@@ -102,3 +102,7 @@ String salvaMezzo(String testo, int? indice, List<Campo> nuovo) {
   }
   return scriviMezzi(l);
 }
+
+/// I dati che cambiano a ogni visita (i km): scegliendo la vettura non si ripropongono quelli di prima, si riscrivono.
+bool datoDellaVisita(String nome) =>
+    RegExp(r'^(km|chilometri|chilometraggio|ore|ore motore|contaore)$', caseSensitive: false).hasMatch(nome.trim());

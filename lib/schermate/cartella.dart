@@ -5,7 +5,9 @@ import 'package:share_plus/share_plus.dart';
 import '../app.dart';
 import '../dati/formati.dart';
 import '../dati/collegamenti.dart';
+import '../dati/conto.dart' show giornoScritto;
 import '../dati/modelli.dart';
+import '../dati/scheda.dart' show Scheda;
 import '../tema.dart';
 import 'accettazione.dart';
 import 'campo_collegamenti.dart';
@@ -20,12 +22,18 @@ Future<void> aggiungi(BuildContext context, int? cartella) async {
   final cliente = cartella == null ? null : archivio.cartella(cartella);
   final s = await scegli<String>(context, 'Aggiungi', [
     if (cartella == null || (cliente?.cliente ?? false))
-      ('accettazione', Icons.assignment_turned_in_rounded,
-          cartella == null ? 'Accettazione (arriva un cliente)' : 'Accettazione (scheda con i dati di oggi)'),
+      (
+        'accettazione',
+        Icons.assignment_turned_in_rounded,
+        cartella == null ? 'Accettazione (arriva un cliente)' : 'Accettazione (scheda con i dati di oggi)',
+      ),
     ('nota', Icons.sticky_note_2_rounded, 'Nota'),
     ('lista', Icons.checklist_rounded, 'Lista'),
-    ('scheda', iconaSettore(modelloScelto?.icona ?? 'lavoro'),
-        '${modelloScelto?.nomeScheda ?? 'Scheda lavori'} (righe, totale, PDF)'),
+    (
+      'scheda',
+      iconaSettore(modelloScelto?.icona ?? 'lavoro'),
+      '${modelloScelto?.nomeScheda ?? 'Scheda lavori'} (righe, totale, PDF)',
+    ),
     ('conto', Icons.receipt_long_rounded, 'Conto da incassare (fattura e pagamenti)'),
     if (cartella == null) ('cliente', Icons.person_add_rounded, 'Cliente (la sua cartella)'),
     ('cartella', Icons.create_new_folder_rounded, cartella == null ? 'Cartella' : 'Sottocartella'),
@@ -47,6 +55,28 @@ Future<void> aggiungi(BuildContext context, int? cartella) async {
     case 'lista':
       await nuovaNota(context, lista: true, cartella: cartella);
     case 'scheda':
+      // dal cliente: si può partire da una sua accettazione (stesso numero, stessa vettura, lavori richiesti)
+      final da = cartella == null ? const <(Nota, Scheda)>[] : accettazioniDaLavorare(cartella);
+      if (da.isNotEmpty) {
+        final k = await scegli<int>(context, 'Scheda dei lavori', [
+          for (final (i, (_, a)) in da.indexed)
+            (
+              i,
+              Icons.assignment_turned_in_rounded,
+              [
+                'Dall\'accettazione n. ${a.numero}',
+                a.oggetto,
+                giornoScritto(a.data),
+              ].where((x) => x.trim().isNotEmpty).join(' · '),
+            ),
+          (-1, Icons.note_add_rounded, 'Scheda vuota'),
+        ]);
+        if (k == null || !context.mounted) return;
+        if (k >= 0) {
+          await schedaDaAccettazione(context, da[k].$1);
+          return;
+        }
+      }
       final m = await modelloPerNuova(context);
       if (m != null && context.mounted) await nuovaNota(context, lista: false, scheda: m, cartella: cartella);
     case 'conto':
@@ -72,13 +102,13 @@ Future<void> aggiungi(BuildContext context, int? cartella) async {
 
 /// L'intestazione completa del cliente, pronta da mandare (con il link alla posizione sulla mappa).
 String testoCliente(Cartella c) => [
-      c.nome,
-      if (c.indirizzo.isNotEmpty) 'Indirizzo: ${c.indirizzo}',
-      if (c.telefono.isNotEmpty) 'Telefono: ${c.telefono}',
-      if (c.email.isNotEmpty) 'Email: ${c.email}',
-      if (c.indirizzo.isNotEmpty)
-        'Posizione: ${Uri.https('www.google.com', '/maps/search/', {'api': '1', 'query': c.indirizzo.replaceAll(RegExp(r'\s+'), ' ')})}',
-    ].join('\n');
+  c.nome,
+  if (c.indirizzo.isNotEmpty) 'Indirizzo: ${c.indirizzo}',
+  if (c.telefono.isNotEmpty) 'Telefono: ${c.telefono}',
+  if (c.email.isNotEmpty) 'Email: ${c.email}',
+  if (c.indirizzo.isNotEmpty)
+    'Posizione: ${Uri.https('www.google.com', '/maps/search/', {'api': '1', 'query': c.indirizzo.replaceAll(RegExp(r'\s+'), ' ')})}',
+].join('\n');
 
 /// Tutti i dati del cliente in WhatsApp, email, SMS… (per mandare una squadra sul posto).
 Future<void> condividiCliente(BuildContext context, Cartella c) async {
@@ -100,48 +130,60 @@ Future<void> condividiDocumenti(BuildContext context, List<Documento> documenti,
       builder: (f, aggiorna) => SafeArea(
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: MediaQuery.of(f).size.height * .8),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 0, 20, 4),
-              child: Text('Invia i documenti', style: TextStyle(color: navy, fontSize: 18, fontWeight: FontWeight.w800)),
-            ),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Text('Spunta quelli da mandare: partono tutti insieme, per email, WhatsApp o dove scegli.',
-                  style: TextStyle(color: grigio500, fontSize: 13.5)),
-            ),
-            CheckboxListTile(
-              value: scelti.length == documenti.length,
-              activeColor: accento,
-              title: const Text('Tutti', style: TextStyle(fontWeight: FontWeight.w800)),
-              onChanged: (v) => aggiorna(() {
-                scelti.clear();
-                if (v == true) scelti.addAll(documenti.map((d) => d.id));
-              }),
-            ),
-            const Divider(height: 1),
-            Flexible(
-              child: ListView(shrinkWrap: true, children: [
-                for (final d in documenti)
-                  CheckboxListTile(
-                    value: scelti.contains(d.id),
-                    activeColor: accento,
-                    secondary: Icon(aspettoDoc(d.tipo).$1, color: aspettoDoc(d.tipo).$2),
-                    title: Text(d.nome, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    subtitle: Text(dimensione(d.dimensione)),
-                    onChanged: (v) => aggiorna(() => v == true ? scelti.add(d.id) : scelti.remove(d.id)),
-                  ),
-              ]),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-              child: BottoneTk(
-                testo: scelti.isEmpty ? 'Spunta almeno un documento' : 'Condividi (${scelti.length})',
-                icona: Icons.share_rounded,
-                onTap: scelti.isEmpty ? null : () => Navigator.pop(f, true),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 4),
+                child: Text(
+                  'Invia i documenti',
+                  style: TextStyle(color: navy, fontSize: 18, fontWeight: FontWeight.w800),
+                ),
               ),
-            ),
-          ]),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text(
+                  'Spunta quelli da mandare: partono tutti insieme, per email, WhatsApp o dove scegli.',
+                  style: TextStyle(color: grigio500, fontSize: 13.5),
+                ),
+              ),
+              CheckboxListTile(
+                value: scelti.length == documenti.length,
+                activeColor: accento,
+                title: const Text('Tutti', style: TextStyle(fontWeight: FontWeight.w800)),
+                onChanged: (v) => aggiorna(() {
+                  scelti.clear();
+                  if (v == true) scelti.addAll(documenti.map((d) => d.id));
+                }),
+              ),
+              const Divider(height: 1),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final d in documenti)
+                      CheckboxListTile(
+                        value: scelti.contains(d.id),
+                        activeColor: accento,
+                        secondary: Icon(aspettoDoc(d.tipo).$1, color: aspettoDoc(d.tipo).$2),
+                        title: Text(d.nome, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        subtitle: Text(dimensione(d.dimensione)),
+                        onChanged: (v) => aggiorna(() => v == true ? scelti.add(d.id) : scelti.remove(d.id)),
+                      ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                child: BottoneTk(
+                  testo: scelti.isEmpty ? 'Spunta almeno un documento' : 'Condividi (${scelti.length})',
+                  icona: Icons.share_rounded,
+                  onTap: scelti.isEmpty ? null : () => Navigator.pop(f, true),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     ),
@@ -161,23 +203,25 @@ Future<void> condividiDocumenti(BuildContext context, List<Documento> documenti,
     nomi.add(n);
   }
   try {
-    await SharePlus.instance.share(ShareParams(
-      files: [for (final d in x) XFile(archivio.fileDi(d).path)],
-      fileNameOverrides: nomi,
-      subject: oggetto.isEmpty ? null : oggetto,
-    ));
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [for (final d in x) XFile(archivio.fileDi(d).path)],
+        fileNameOverrides: nomi,
+        subject: oggetto.isEmpty ? null : oggetto,
+      ),
+    );
   } catch (e) {
     if (context.mounted) avviso(context, fraseErrore('Non sono riuscito a condividere i documenti.', e));
   }
 }
 
 Widget pulsanteAggiungi(VoidCallback onTap) => FloatingActionButton(
-      onPressed: onTap,
-      tooltip: 'Aggiungi',
-      backgroundColor: accento,
-      foregroundColor: bianco,
-      child: const Icon(Icons.add_rounded, size: 30),
-    );
+  onPressed: onTap,
+  tooltip: 'Aggiungi',
+  backgroundColor: accento,
+  foregroundColor: bianco,
+  child: const Icon(Icons.add_rounded, size: 30),
+);
 
 class SchermataCartella extends StatelessWidget {
   const SchermataCartella(this.id, {super.key});
@@ -204,101 +248,118 @@ class SchermataCartella extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: archivio,
-        builder: (context, _) {
-          final c = archivio.cartella(id);
-          if (c == null || archivio.cartellaNascosta(id)) {
-            return Scaffold(
-              body: Column(children: [
-                TestataSemplice(titolo: 'Cartella', indietro: () => Navigator.maybePop(context)),
-                const StatoVuoto(Icons.folder_off_rounded, 'Questa cartella non c\'è più', 'Guarda nel cestino'),
-              ]),
-            );
-          }
-          final cartelle = archivio.cartelleIn(id), note = archivio.noteIn(id), doc = archivio.documentiIn(id);
-          final (k, n, d) = archivio.conteggio(id);
-          final colore = coloreNota(c.colore).striscia;
-          return Scaffold(
-            floatingActionButton: pulsanteAggiungi(() => aggiungi(context, id)),
-            body: Column(children: [
-              Testata(
-                titolo: c.nome,
-                sottotitolo: c.padre == null
-                    ? '${quanti(k, 'cartella', 'cartelle')} · ${quanti(n, 'nota', 'note')} · ${quanti(d, 'documento', 'documenti')}'
-                    : archivio.nomePercorso(c.padre),
-                indietro: () => Navigator.maybePop(context),
-                marchio: Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(color: colore, borderRadius: BorderRadius.circular(12)),
-                  child: Icon(c.cliente ? Icons.person_rounded : Icons.folder_rounded, color: bianco),
-                ),
-                azioni: [
-                  AzioneTk(impostazioni.griglia ? Icons.view_agenda_rounded : Icons.grid_view_rounded,
-                      impostazioni.griglia ? 'Vedi in righe' : 'Vedi in griglia', () async {
+    listenable: archivio,
+    builder: (context, _) {
+      final c = archivio.cartella(id);
+      if (c == null || archivio.cartellaNascosta(id)) {
+        return Scaffold(
+          body: Column(
+            children: [
+              TestataSemplice(titolo: 'Cartella', indietro: () => Navigator.maybePop(context)),
+              const StatoVuoto(Icons.folder_off_rounded, 'Questa cartella non c\'è più', 'Guarda nel cestino'),
+            ],
+          ),
+        );
+      }
+      final cartelle = archivio.cartelleIn(id), note = archivio.noteIn(id), doc = archivio.documentiIn(id);
+      final (k, n, d) = archivio.conteggio(id);
+      final colore = coloreNota(c.colore).striscia;
+      return Scaffold(
+        floatingActionButton: pulsanteAggiungi(() => aggiungi(context, id)),
+        body: Column(
+          children: [
+            Testata(
+              titolo: c.nome,
+              sottotitolo: c.padre == null
+                  ? '${quanti(k, 'cartella', 'cartelle')} · ${quanti(n, 'nota', 'note')} · ${quanti(d, 'documento', 'documenti')}'
+                  : archivio.nomePercorso(c.padre),
+              indietro: () => Navigator.maybePop(context),
+              marchio: Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(color: colore, borderRadius: BorderRadius.circular(12)),
+                child: Icon(c.cliente ? Icons.person_rounded : Icons.folder_rounded, color: bianco),
+              ),
+              azioni: [
+                AzioneTk(
+                  impostazioni.griglia ? Icons.view_agenda_rounded : Icons.grid_view_rounded,
+                  impostazioni.griglia ? 'Vedi in righe' : 'Vedi in griglia',
+                  () async {
                     await impostazioni.impostaGriglia(!impostazioni.griglia);
                     archivio.aggiornaVista();
-                  }),
-                  AzioneTk(Icons.tune_rounded, 'Altro', () => _altro(context, c)),
-                ],
-              ),
-              Expanded(
-                child: ListView(
-                  padding: EdgeInsets.fromLTRB(14, 14, 14, 100 + MediaQuery.of(context).padding.bottom),
-                  children: [
-                    if (c.telefono.isNotEmpty || c.email.isNotEmpty || c.indirizzo.isNotEmpty) ...[
-                      CardTk(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Column(children: [
+                  },
+                ),
+                AzioneTk(Icons.tune_rounded, 'Altro', () => _altro(context, c)),
+              ],
+            ),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(14, 14, 14, 100 + MediaQuery.of(context).padding.bottom),
+                children: [
+                  if (c.telefono.isNotEmpty || c.email.isNotEmpty || c.indirizzo.isNotEmpty) ...[
+                    CardTk(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Column(
+                        children: [
                           if (c.telefono.isNotEmpty)
-                            _Contatto(Icons.call_rounded, c.telefono, 'Contatta',
-                                () => contatta(context, c.telefono)),
+                            _Contatto(Icons.call_rounded, c.telefono, 'Contatta', () => contatta(context, c.telefono)),
                           if (c.email.isNotEmpty)
-                            _Contatto(Icons.mail_rounded, c.email, 'Scrivi',
-                                () => apriUri(context, Uri(scheme: 'mailto', path: c.email), 'la posta')),
+                            _Contatto(
+                              Icons.mail_rounded,
+                              c.email,
+                              'Scrivi',
+                              () => apriUri(context, Uri(scheme: 'mailto', path: c.email), 'la posta'),
+                            ),
                           if (c.indirizzo.isNotEmpty)
                             _Contatto(
-                                Icons.place_rounded,
-                                c.indirizzo,
-                                'Mappa',
-                                () => apriUri(
-                                    context,
-                                    uriMappa(c.indirizzo),
-                                    'la mappa')),
+                              Icons.place_rounded,
+                              c.indirizzo,
+                              'Mappa',
+                              () => apriUri(context, uriMappa(c.indirizzo), 'la mappa'),
+                            ),
                           // gli altri dati (Vettura, Targa, Km…)
                           // tutta l'intestazione insieme: per mandare una squadra dal cliente
-                          _Contatto(Icons.share_rounded, 'Condividi i dati del cliente', 'Invia',
-                              () => condividiCliente(context, c)),
-                        ]),
+                          _Contatto(
+                            Icons.share_rounded,
+                            'Condividi i dati del cliente',
+                            'Invia',
+                            () => condividiCliente(context, c),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 16),
-                    ],
-                    PulsantePreventivo(c),
-                    if (cartelle.isEmpty && note.isEmpty && doc.isEmpty)
-                      const StatoVuoto(Icons.folder_open_rounded, 'Cartella vuota',
-                          'Tocca + per aggiungere sottocartelle, note, PDF ed Excel'),
-                    if (cartelle.isNotEmpty) ...[
-                      _Titolo('Cartelle', cartelle.length),
-                      for (final x in cartelle) RigaCartella(x),
-                      const SizedBox(height: 8),
-                    ],
-                    if (doc.isNotEmpty) ...[
-                      _Titolo('Documenti', doc.length,
-                          azione: ('Invia', () => condividiDocumenti(context, doc, oggetto: c.nome))),
-                      for (final x in doc) RigaDocumento(x),
-                      const SizedBox(height: 8),
-                    ],
-                    if (note.isNotEmpty) ...[
-                      _Titolo('Note', note.length),
-                      ...elencoNote(note, mostraCartella: false),
-                    ],
+                    ),
+                    const SizedBox(height: 16),
                   ],
-                ),
+                  PulsantePreventivo(c),
+                  if (cartelle.isEmpty && note.isEmpty && doc.isEmpty)
+                    const StatoVuoto(
+                      Icons.folder_open_rounded,
+                      'Cartella vuota',
+                      'Tocca + per aggiungere sottocartelle, note, PDF ed Excel',
+                    ),
+                  if (cartelle.isNotEmpty) ...[
+                    _Titolo('Cartelle', cartelle.length),
+                    for (final x in cartelle) RigaCartella(x),
+                    const SizedBox(height: 8),
+                  ],
+                  if (doc.isNotEmpty) ...[
+                    _Titolo(
+                      'Documenti',
+                      doc.length,
+                      azione: ('Invia', () => condividiDocumenti(context, doc, oggetto: c.nome)),
+                    ),
+                    for (final x in doc) RigaDocumento(x),
+                    const SizedBox(height: 8),
+                  ],
+                  if (note.isNotEmpty) ...[_Titolo('Note', note.length), ...elencoNote(note, mostraCartella: false)],
+                ],
               ),
-            ]),
-          );
-        },
+            ),
+          ],
+        ),
       );
+    },
+  );
 }
 
 class _Titolo extends StatelessWidget {
@@ -309,23 +370,28 @@ class _Titolo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.fromLTRB(4, azione == null ? 2 : 0, 4, azione == null ? 8 : 4),
-        child: Row(children: [
-          TitoloSezione(testo),
-          if (azione == null) ...[const Spacer(), TitoloSezione('$n')] else ...[
-            const SizedBox(width: 6),
-            TitoloSezione('$n'),
-            const Spacer(),
-          ],
-          if (azione != null)
-            TextButton.icon(
-              onPressed: azione!.$2,
-              style: TextButton.styleFrom(foregroundColor: accentoScuro, visualDensity: VisualDensity.compact),
-              icon: const Icon(Icons.share_rounded, size: 17),
-              label: Text(azione!.$1, style: const TextStyle(fontWeight: FontWeight.w800)),
-            ),
-        ]),
-      );
+    padding: EdgeInsets.fromLTRB(4, azione == null ? 2 : 0, 4, azione == null ? 8 : 4),
+    child: Row(
+      children: [
+        TitoloSezione(testo),
+        if (azione == null) ...[
+          const Spacer(),
+          TitoloSezione('$n'),
+        ] else ...[
+          const SizedBox(width: 6),
+          TitoloSezione('$n'),
+          const Spacer(),
+        ],
+        if (azione != null)
+          TextButton.icon(
+            onPressed: azione!.$2,
+            style: TextButton.styleFrom(foregroundColor: accentoScuro, visualDensity: VisualDensity.compact),
+            icon: const Icon(Icons.share_rounded, size: 17),
+            label: Text(azione!.$1, style: const TextStyle(fontWeight: FontWeight.w800)),
+          ),
+      ],
+    ),
+  );
 }
 
 class _Contatto extends StatelessWidget {
@@ -336,12 +402,15 @@ class _Contatto extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListTile(
-        dense: true,
-        leading: Icon(icona, color: accento),
-        title: Text(testo, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
-        trailing: Text(azione, style: const TextStyle(color: accentoScuro, fontSize: 13, fontWeight: FontWeight.w800)),
-        onTap: onTap,
-      );
+    dense: true,
+    leading: Icon(icona, color: accento),
+    title: Text(testo, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
+    trailing: Text(
+      azione,
+      style: const TextStyle(color: accentoScuro, fontSize: 13, fontWeight: FontWeight.w800),
+    ),
+    onTap: onTap,
+  );
 }
 
 /// Crea o modifica una cartella o un cliente.
@@ -405,32 +474,36 @@ class _SchermataModificaCartellaState extends State<SchermataModificaCartella> {
   }
 
   Widget _campo(TextEditingController c, String nome, IconData icona, TextInputType tipo) => Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: TextField(
-            controller: c,
-            keyboardType: tipo,
-            decoration: InputDecoration(labelText: nome, prefixIcon: Icon(icona))),
-      );
+    padding: const EdgeInsets.only(top: 12),
+    child: TextField(
+      controller: c,
+      keyboardType: tipo,
+      decoration: InputDecoration(labelText: nome, prefixIcon: Icon(icona)),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        body: Column(children: [
-          TestataSemplice(
-            titolo: _v != null
-                ? (_cliente ? 'Modifica cliente' : 'Modifica cartella')
-                : _cliente
-                    ? 'Nuovo cliente'
-                    : widget.padre == null
-                        ? 'Nuova cartella'
-                        : 'Nuova sottocartella',
-            indietro: () => Navigator.maybePop(context),
-          ),
-          Expanded(
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(14, 16, 14, 24 + MediaQuery.of(context).padding.bottom),
-              children: [
-                CardTk(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    body: Column(
+      children: [
+        TestataSemplice(
+          titolo: _v != null
+              ? (_cliente ? 'Modifica cliente' : 'Modifica cartella')
+              : _cliente
+              ? 'Nuovo cliente'
+              : widget.padre == null
+              ? 'Nuova cartella'
+              : 'Nuova sottocartella',
+          indietro: () => Navigator.maybePop(context),
+        ),
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(14, 16, 14, 24 + MediaQuery.of(context).padding.bottom),
+            children: [
+              CardTk(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                     TextField(
                       controller: _nome,
                       autofocus: _v == null,
@@ -438,9 +511,10 @@ class _SchermataModificaCartellaState extends State<SchermataModificaCartella> {
                       onChanged: (_) => _errore == null ? null : setState(() => _errore = null),
                       onSubmitted: (_) => _cliente ? null : _salva(),
                       decoration: InputDecoration(
-                          labelText: _cliente ? 'Nome del cliente' : 'Nome della cartella',
-                          prefixIcon: Icon(_cliente ? Icons.person_rounded : Icons.folder_rounded),
-                          errorText: _errore),
+                        labelText: _cliente ? 'Nome del cliente' : 'Nome della cartella',
+                        prefixIcon: Icon(_cliente ? Icons.person_rounded : Icons.folder_rounded),
+                        errorText: _errore,
+                      ),
                     ),
                     if (_cliente) ...[
                       _campo(_telefono, 'Telefono', Icons.call_rounded, TextInputType.phone),
@@ -462,13 +536,15 @@ class _SchermataModificaCartellaState extends State<SchermataModificaCartella> {
                         subtitle: const Text('Aggiunge telefono, email e indirizzo'),
                       ),
                     ],
-                  ]),
+                  ],
                 ),
-                const SizedBox(height: 16),
-                BottoneTk(testo: 'Salva', icona: Icons.check_rounded, onTap: _salva),
-              ],
-            ),
+              ),
+              const SizedBox(height: 16),
+              BottoneTk(testo: 'Salva', icona: Icons.check_rounded, onTap: _salva),
+            ],
           ),
-        ]),
-      );
+        ),
+      ],
+    ),
+  );
 }

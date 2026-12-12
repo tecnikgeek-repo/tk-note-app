@@ -75,10 +75,11 @@ class Scheda {
     this.nomeQuantita = 'Quantità',
     List<RigaScheda>? righe,
     this.note = '',
-  })  : data = data ?? oggi(),
-        campi = campi ?? [],
-        colonne = colonne ?? ['Descrizione'],
-        righe = righe ?? [];
+    this.numero = '',
+  }) : data = data ?? oggi(),
+       campi = campi ?? [],
+       colonne = colonne ?? ['Descrizione'],
+       righe = righe ?? [];
 
   /// Il nome della scheda, es. «Manutenzione auto».
   String nome;
@@ -91,39 +92,46 @@ class Scheda {
   List<RigaScheda> righe;
   String note;
 
+  /// Il numero dell'accettazione («12»): la scheda dei lavori che nasce da lei ha lo stesso. Vuoto = senza numero.
+  String numero;
+
   static DateTime oggi() {
     final o = DateTime.now();
     return DateTime(o.year, o.month, o.day);
   }
 
   factory Scheda.daModello(Modello m) => Scheda(
-        nome: m.nomeScheda,
-        campi: [for (final c in m.campi) Campo(c)],
-        colonne: [...m.colonne],
-        nomeQuantita: m.quantita,
-        righe: [RigaScheda(testi: List.filled(m.colonne.length, ''))],
-      );
+    nome: m.nomeScheda,
+    campi: [for (final c in m.campi) Campo(c)],
+    colonne: [...m.colonne],
+    nomeQuantita: m.quantita,
+    righe: [RigaScheda(testi: List.filled(m.colonne.length, ''))],
+  );
 
   int get totale => righe.fold(0, (a, r) => a + r.importo);
 
   /// Scheda nata da «Nuova accettazione»: nel PDF c'è lo spazio per la firma del cliente.
   bool get accettazione => nome.trim().toLowerCase().startsWith('accettazione');
 
+  /// «Accettazione n. 12» / «Manutenzione auto n. 12»: il titolo con il numero (nel PDF e nella cartella).
+  String get titolo {
+    final n = accettazione ? 'Accettazione' : nome.trim();
+    return numero.trim().isEmpty ? nome.trim() : '$n n. ${numero.trim()}';
+  }
+
   /// Il primo campo compilato (la targa, il dispositivo…): dice di cosa è la scheda, nella cartella.
   String get oggetto => campi.where((c) => c.valore.trim().isNotEmpty).map((c) => c.valore.trim()).firstOrNull ?? '';
 
   static String _pulito(String s) => s.replaceAll('\n', ' ').replaceAll('|', '/').trim();
 
-  String _riga(RigaScheda r) => '• ${[
-        for (var i = 0; i < colonne.length; i++) _pulito(i < r.testi.length ? r.testi[i] : ''),
-        _pulito(r.quantita),
-        euro(r.prezzo),
-      ].join(' | ')} → ${euro(r.importo)}';
+  String _riga(RigaScheda r) =>
+      '• ${[for (var i = 0; i < colonne.length; i++) _pulito(i < r.testi.length ? r.testi[i] : ''), _pulito(r.quantita), euro(r.prezzo)].join(' | ')} → ${euro(r.importo)}';
 
   String get testo {
     final b = StringBuffer()
       ..writeln(_pulito(nome).isEmpty ? 'Scheda lavori' : _pulito(nome))
       ..writeln('Data: ${giornoScritto(data)}');
+    if (_pulito(numero).isNotEmpty) b.writeln('Numero: ${_pulito(numero)}');
     for (final c in campi) {
       b.writeln('${_pulito(c.nome)}: ${_pulito(c.valore)}');
     }
@@ -151,6 +159,7 @@ class Scheda {
     final b = StringBuffer()..writeln('*${_pulito(nome)}*');
     if (cliente.trim().isNotEmpty) b.writeln(cliente.trim());
     b.writeln('Data: ${giornoScritto(data)}');
+    if (numero.trim().isNotEmpty) b.writeln('Numero: ${numero.trim()}');
     for (final c in campi.where((c) => c.valore.trim().isNotEmpty)) {
       b.writeln('${c.nome}: ${c.valore.trim()}');
     }
@@ -173,6 +182,7 @@ class Scheda {
   }
 
   static final _data = RegExp(r'^\s*data\s*:\s*(\d{1,2})/(\d{1,2})/(\d{4})\s*$', caseSensitive: false);
+  static final _numero = RegExp(r'^\s*numero\s*:\s*(.*?)\s*$', caseSensitive: false);
   static final _campo = RegExp(r'^([^:•]{1,40}):\s?(.*)$');
 
   /// Rilegge il testo scritto da [testo]; quello che non riconosce lo mette nelle note.
@@ -190,6 +200,8 @@ class Scheda {
       if (_data.firstMatch(r) case final m?) {
         final g = int.parse(m[1]!), me = int.parse(m[2]!), a = int.parse(m[3]!);
         if (me >= 1 && me <= 12 && g >= 1 && g <= 31) s.data = DateTime(a, me, g);
+      } else if (_numero.firstMatch(r) case final m?) {
+        s.numero = m[1]!;
       } else if (_campo.firstMatch(r) case final m?) {
         if (m[1]!.trim().toLowerCase() == 'righe') break;
         s.campi.add(Campo(m[1]!.trim(), m[2]!.trim()));
@@ -220,7 +232,9 @@ class Scheda {
           while (testi.length < s.colonne.length) {
             testi.add('');
           }
-          s.righe.add(RigaScheda(testi: testi.take(s.colonne.length).toList(), quantita: q.isEmpty ? '1' : q, prezzo: prezzo));
+          s.righe.add(
+            RigaScheda(testi: testi.take(s.colonne.length).toList(), quantita: q.isEmpty ? '1' : q, prezzo: prezzo),
+          );
         }
       } else if (basso.startsWith('totale:')) {
         // si ricalcola
@@ -255,23 +269,24 @@ class Modello {
   List<String> campi, colonne;
 
   Modello copia({String? id}) => Modello(
-      id: id ?? this.id,
-      settore: settore,
-      nomeScheda: nomeScheda,
-      campi: [...campi],
-      colonne: [...colonne],
-      quantita: quantita,
-      icona: icona);
+    id: id ?? this.id,
+    settore: settore,
+    nomeScheda: nomeScheda,
+    campi: [...campi],
+    colonne: [...colonne],
+    quantita: quantita,
+    icona: icona,
+  );
 
   Map<String, Object?> get mappa => {
-        'id': id,
-        'settore': settore,
-        'scheda': nomeScheda,
-        'campi': campi,
-        'colonne': colonne,
-        'quantita': quantita,
-        'icona': icona,
-      };
+    'id': id,
+    'settore': settore,
+    'scheda': nomeScheda,
+    'campi': campi,
+    'colonne': colonne,
+    'quantita': quantita,
+    'icona': icona,
+  };
 
   static Modello? daMappa(Object? o) {
     if (o is! Map) return null;
@@ -303,9 +318,23 @@ class Modello {
 
 const _cqp = ['Codice', 'Descrizione'];
 
-Modello _m(String id, String settore, String scheda, List<String> campi, List<String> colonne,
-        {String quantita = 'Quantità', String icona = 'lavoro'}) =>
-    Modello(id: id, settore: settore, nomeScheda: scheda, campi: campi, colonne: colonne, quantita: quantita, icona: icona);
+Modello _m(
+  String id,
+  String settore,
+  String scheda,
+  List<String> campi,
+  List<String> colonne, {
+  String quantita = 'Quantità',
+  String icona = 'lavoro',
+}) => Modello(
+  id: id,
+  settore: settore,
+  nomeScheda: scheda,
+  campi: campi,
+  colonne: colonne,
+  quantita: quantita,
+  icona: icona,
+);
 
 /// I settori già pronti. L'id non cambia mai (le modifiche dell'utente si salvano con lo stesso id).
 final List<Modello> modelliPronti = List.unmodifiable([
@@ -313,36 +342,122 @@ final List<Modello> modelliPronti = List.unmodifiable([
   _m('auto', 'Officina e autoricambi', 'Manutenzione auto', ['Targa', 'Modello', 'Km'], _cqp, icona: 'auto'),
   _m('moto', 'Moto e scooter', 'Manutenzione moto', ['Targa', 'Modello', 'Km'], _cqp, icona: 'moto'),
   _m('gomme', 'Gommista', 'Scheda pneumatici', ['Targa', 'Modello', 'Km', 'Misura gomme'], _cqp, icona: 'auto'),
-  _m('carrozzeria', 'Carrozzeria', 'Scheda carrozzeria', ['Targa', 'Modello', 'Colore'], ['Descrizione'],
-      quantita: 'Ore', icona: 'auto'),
-  _m('mezzi', 'Mezzi pesanti e agricoli', 'Manutenzione mezzo', ['Targa o matricola', 'Modello', 'Ore motore'], _cqp,
-      icona: 'camion'),
+  _m(
+    'carrozzeria',
+    'Carrozzeria',
+    'Scheda carrozzeria',
+    ['Targa', 'Modello', 'Colore'],
+    ['Descrizione'],
+    quantita: 'Ore',
+    icona: 'auto',
+  ),
+  _m(
+    'mezzi',
+    'Mezzi pesanti e agricoli',
+    'Manutenzione mezzo',
+    ['Targa o matricola', 'Modello', 'Ore motore'],
+    _cqp,
+    icona: 'camion',
+  ),
   _m('nautica', 'Nautica', 'Manutenzione barca', ['Nome barca', 'Motore', 'Ore motore'], _cqp, icona: 'barca'),
   _m('bici', 'Biciclette', 'Scheda bici', ['Modello', 'Telaio'], ['Descrizione'], icona: 'bici'),
   _m('edilizia', 'Edilizia', 'Scheda cantiere', ['Cantiere', 'Indirizzo'], ['Lavorazione', 'Unità'], icona: 'edilizia'),
   _m('idraulica', 'Idraulica', 'Scheda intervento', ['Indirizzo', 'Impianto'], _cqp, icona: 'idraulica'),
   _m('elettrico', 'Impianti elettrici', 'Scheda intervento', ['Indirizzo', 'Impianto'], _cqp, icona: 'elettrico'),
-  _m('caldaie', 'Caldaie e climatizzatori', 'Manutenzione impianto', ['Marca e modello', 'Matricola', 'Indirizzo'], _cqp,
-      icona: 'clima'),
-  _m('imbianchino', 'Imbianchino e cartongesso', 'Scheda lavori', ['Indirizzo', 'Locali'], ['Lavorazione'],
-      quantita: 'Mq', icona: 'pittura'),
-  _m('falegname', 'Falegnameria e serramenti', 'Scheda lavori', ['Indirizzo', 'Misure'], ['Descrizione'], icona: 'falegname'),
-  _m('giardino', 'Giardinaggio', 'Scheda verde', ['Indirizzo', 'Superficie'], ['Lavorazione'], quantita: 'Ore', icona: 'verde'),
+  _m(
+    'caldaie',
+    'Caldaie e climatizzatori',
+    'Manutenzione impianto',
+    ['Marca e modello', 'Matricola', 'Indirizzo'],
+    _cqp,
+    icona: 'clima',
+  ),
+  _m(
+    'imbianchino',
+    'Imbianchino e cartongesso',
+    'Scheda lavori',
+    ['Indirizzo', 'Locali'],
+    ['Lavorazione'],
+    quantita: 'Mq',
+    icona: 'pittura',
+  ),
+  _m(
+    'falegname',
+    'Falegnameria e serramenti',
+    'Scheda lavori',
+    ['Indirizzo', 'Misure'],
+    ['Descrizione'],
+    icona: 'falegname',
+  ),
+  _m(
+    'giardino',
+    'Giardinaggio',
+    'Scheda verde',
+    ['Indirizzo', 'Superficie'],
+    ['Lavorazione'],
+    quantita: 'Ore',
+    icona: 'verde',
+  ),
   _m('pulizie', 'Pulizie', 'Scheda servizio', ['Indirizzo', 'Locali'], ['Servizio'], quantita: 'Ore', icona: 'pulizie'),
   _m('traslochi', 'Traslochi e trasporti', 'Scheda trasporto', ['Da', 'A', 'Mezzo'], ['Descrizione'], icona: 'camion'),
-  _m('informatica', 'Informatica', 'Scheda assistenza', ['Dispositivo', 'Numero di serie'], ['Descrizione'], icona: 'pc'),
-  _m('telefoni', 'Telefoni ed elettronica', 'Scheda riparazione', ['Dispositivo', 'IMEI o seriale', 'Difetto'], _cqp,
-      icona: 'telefono'),
-  _m('elettrodomestici', 'Elettrodomestici', 'Scheda riparazione', ['Apparecchio', 'Marca e modello', 'Matricola'], _cqp,
-      icona: 'elettrodomestico'),
-  _m('alimentari', 'Alimentari e forniture', 'Ordine / consegna', ['Consegna il'], ['Codice', 'Prodotto'], icona: 'spesa'),
+  _m(
+    'informatica',
+    'Informatica',
+    'Scheda assistenza',
+    ['Dispositivo', 'Numero di serie'],
+    ['Descrizione'],
+    icona: 'pc',
+  ),
+  _m(
+    'telefoni',
+    'Telefoni ed elettronica',
+    'Scheda riparazione',
+    ['Dispositivo', 'IMEI o seriale', 'Difetto'],
+    _cqp,
+    icona: 'telefono',
+  ),
+  _m(
+    'elettrodomestici',
+    'Elettrodomestici',
+    'Scheda riparazione',
+    ['Apparecchio', 'Marca e modello', 'Matricola'],
+    _cqp,
+    icona: 'elettrodomestico',
+  ),
+  _m(
+    'alimentari',
+    'Alimentari e forniture',
+    'Ordine / consegna',
+    ['Consegna il'],
+    ['Codice', 'Prodotto'],
+    icona: 'spesa',
+  ),
   _m('ristorazione', 'Ristorazione e catering', 'Scheda evento', ['Evento', 'Persone'], ['Portata'], icona: 'cibo'),
-  _m('estetica', 'Parrucchiere ed estetica', 'Scheda trattamento', ['Trattamento'], ['Servizio o prodotto'],
-      icona: 'estetica'),
-  _m('animali', 'Animali (toelettatura, veterinario)', 'Scheda animale', ['Nome', 'Razza', 'Peso'], ['Servizio o prodotto'],
-      icona: 'animali'),
-  _m('noleggio', 'Noleggio', 'Scheda noleggio', ['Oggetto', 'Dal', 'Al'], ['Descrizione'], quantita: 'Giorni',
-      icona: 'noleggio'),
+  _m(
+    'estetica',
+    'Parrucchiere ed estetica',
+    'Scheda trattamento',
+    ['Trattamento'],
+    ['Servizio o prodotto'],
+    icona: 'estetica',
+  ),
+  _m(
+    'animali',
+    'Animali (toelettatura, veterinario)',
+    'Scheda animale',
+    ['Nome', 'Razza', 'Peso'],
+    ['Servizio o prodotto'],
+    icona: 'animali',
+  ),
+  _m(
+    'noleggio',
+    'Noleggio',
+    'Scheda noleggio',
+    ['Oggetto', 'Dal', 'Al'],
+    ['Descrizione'],
+    quantita: 'Giorni',
+    icona: 'noleggio',
+  ),
 ]);
 
 /// Pronti (con le modifiche dell'utente al loro posto) + quelli creati dall'utente, in fondo.

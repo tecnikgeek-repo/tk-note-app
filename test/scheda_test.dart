@@ -59,4 +59,15 @@ void main() {
     expect(tutti[1].campi.last, 'Telaio');
     expect(tutti.last.settore, 'Sartoria');
   });
+
+  test('numero: si scrive e si rilegge, il titolo e il PDF lo portano', () {
+    final s = Scheda(nome: 'Accettazione · Manutenzione auto', campi: [Campo('Targa', 'AB123CD'), Campo('Numero di serie', 'X1')])
+      ..numero = '12';
+    final r = Scheda.daTesto(s.testo);
+    expect(r.numero, '12');
+    expect(r.campi.map((c) => c.nome), ['Targa', 'Numero di serie']);
+    expect(r.titolo, 'Accettazione n. 12');
+    expect(Scheda(nome: 'Manutenzione auto', numero: '12').titolo, 'Manutenzione auto n. 12');
+    expect(Scheda(nome: 'Manutenzione auto').titolo, 'Manutenzione auto');
+  });
 }

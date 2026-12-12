@@ -2,6 +2,8 @@
 // veicolo (o dell'oggetto, secondo il settore) e i lavori richiesti; al salvataggio nasce, o si aggiorna, la
 // cartella del cliente con i suoi dati, e dentro c'è la scheda «Accettazione» pronta da stampare e firmare.
 // Il cliente passa da solo in tk-clienti con la rubrica della coppia (dati compresi).
+// Ogni accettazione ha il suo numero: uno nuovo = un'accettazione (e un PDF) in più; lo stesso numero = la stessa
+// accettazione corretta, il PDF si sovrascrive. Dall'accettazione nasce la scheda dei lavori, con lo stesso numero.
 import 'package:flutter/material.dart';
 
 import '../app.dart';
@@ -41,10 +43,10 @@ class _EditorCampiState extends State<EditorCampi> {
   final _testi = <Campo, TextEditingController>{};
 
   TextEditingController _testo(Campo c) => _testi.putIfAbsent(c, () {
-        final t = TextEditingController(text: c.valore);
-        t.addListener(() => c.valore = t.text);
-        return t;
-      });
+    final t = TextEditingController(text: c.valore);
+    t.addListener(() => c.valore = t.text);
+    return t;
+  });
 
   @override
   void dispose() {
@@ -55,7 +57,12 @@ class _EditorCampiState extends State<EditorCampi> {
   }
 
   Future<void> _aggiungi() async {
-    final n = await chiediTesto(context, 'Nuovo dato del cliente', suggerimento: 'es. Telaio, Colore, Matricola', ok: 'Aggiungi');
+    final n = await chiediTesto(
+      context,
+      'Nuovo dato del cliente',
+      suggerimento: 'es. Telaio, Colore, Matricola',
+      ok: 'Aggiungi',
+    );
     if (n == null || n.trim().isEmpty || !mounted) return;
     setState(() => widget.campi.add(Campo(n.trim().replaceAll(':', ' '))));
   }
@@ -76,45 +83,51 @@ class _EditorCampiState extends State<EditorCampi> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        for (final c in widget.campi)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: TextField(
-              controller: _testo(c),
-              textCapitalization: TextCapitalization.characters,
-              decoration: InputDecoration(
-                labelText: c.nome,
-                prefixIcon: const Icon(Icons.label_rounded),
-                suffixIcon: IconButton(
-                    tooltip: 'Cambia o togli', icon: const Icon(Icons.more_vert_rounded), onPressed: () => _cambia(c)),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final c in widget.campi)
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: TextField(
+            controller: _testo(c),
+            textCapitalization: TextCapitalization.characters,
+            decoration: InputDecoration(
+              labelText: c.nome,
+              prefixIcon: const Icon(Icons.label_rounded),
+              suffixIcon: IconButton(
+                tooltip: 'Cambia o togli',
+                icon: const Icon(Icons.more_vert_rounded),
+                onPressed: () => _cambia(c),
               ),
             ),
           ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: _aggiungi,
-            icon: const Icon(Icons.add_rounded),
-            label: const Text('Aggiungi un dato'),
-          ),
         ),
-      ]);
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          onPressed: _aggiungi,
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('Aggiungi un dato'),
+        ),
+      ),
+    ],
+  );
 }
 
 /// «Vettura» per l'officina, «Impianto», «Dispositivo»… secondo il settore; «Dati» se il settore non lo dice.
 String get titoloMezzo => switch (modelloScelto?.icona) {
-      'auto' => 'Vettura',
-      'moto' => 'Moto',
-      'camion' => 'Mezzo',
-      'barca' => 'Barca',
-      'bici' => 'Bici',
-      'clima' => 'Impianto',
-      'pc' || 'telefono' => 'Dispositivo',
-      'elettrodomestico' => 'Apparecchio',
-      'animali' => 'Animale',
-      _ => 'Dati',
-    };
+  'auto' => 'Vettura',
+  'moto' => 'Moto',
+  'camion' => 'Mezzo',
+  'barca' => 'Barca',
+  'bici' => 'Bici',
+  'clima' => 'Impianto',
+  'pc' || 'telefono' => 'Dispositivo',
+  'elettrodomestico' => 'Apparecchio',
+  'animali' => 'Animale',
+  _ => 'Dati',
+};
 
 /// Le schede di quella vettura nella cartella del cliente (la targa fra i loro dati), dalla più recente.
 List<(Nota, Scheda)> lavoriSulMezzo(Cartella c, List<Campo> mezzo) {
@@ -126,6 +139,86 @@ List<(Nota, Scheda)> lavoriSulMezzo(Cartella c, List<Campo> mezzo) {
       if (n.cartella == c.id && n.scheda && n.cestinata == 0)
         if (Scheda.daTesto(n.testo) case final s when s.campi.any((x) => norma(x.valore) == k)) (n, s),
   ]..sort((a, b) => b.$2.data.compareTo(a.$2.data));
+}
+
+/// Le accettazioni (anche quelle nel cestino: un numero già usato non si riusa).
+List<(Nota, Scheda)> accettazioni() => [
+  for (final n in archivio.tutteNote)
+    if (n.scheda)
+      if (Scheda.daTesto(n.testo) case final s when s.accettazione) (n, s),
+];
+
+/// Il numero della prossima accettazione: uno più del più alto usato.
+String prossimoNumero() {
+  var alto = 0;
+  for (final (_, s) in accettazioni()) {
+    final v = int.tryParse(s.numero.trim());
+    if (v != null && v > alto) alto = v;
+  }
+  return '${alto + 1}';
+}
+
+/// L'accettazione con quel numero (fuori dal cestino), se c'è.
+(Nota, Scheda)? accettazioneNumero(String numero) => numero.trim().isEmpty
+    ? null
+    : accettazioni().where((x) => x.$1.cestinata == 0 && x.$2.numero.trim() == numero.trim()).firstOrNull;
+
+/// Le schede dei lavori (non accettazioni) di una cartella con quel numero.
+Nota? schedaLavoriNumero(int? cartella, String numero) => numero.trim().isEmpty
+    ? null
+    : archivio.tutteNote.where((n) => n.scheda && n.cestinata == 0 && n.cartella == cartella).where((n) {
+        final s = Scheda.daTesto(n.testo);
+        return !s.accettazione && s.numero.trim() == numero.trim();
+      }).firstOrNull;
+
+/// Le accettazioni di un cliente che non hanno ancora la loro scheda dei lavori, dalla più recente.
+List<(Nota, Scheda)> accettazioniDaLavorare(int cartella) => [
+  for (final x in accettazioni())
+    if (x.$1.cartella == cartella && x.$1.cestinata == 0 && schedaLavoriNumero(cartella, x.$2.numero) == null) x,
+]..sort((a, b) => b.$2.data.compareTo(a.$2.data));
+
+/// La scheda dei lavori dall'accettazione: stesso numero, stessi dati della vettura, i lavori richiesti come righe.
+/// Se c'è già, si apre quella.
+Future<void> schedaDaAccettazione(BuildContext context, Nota acc) async {
+  final a = Scheda.daTesto(acc.testo);
+  var n = schedaLavoriNumero(acc.cartella, a.numero);
+  if (n == null) {
+    final m = modelloScelto ?? modelli.first;
+    final s = Scheda.daModello(m)..numero = a.numero;
+    String chiave(String x) => x.toLowerCase().trim();
+    for (final c in s.campi) {
+      final v = a.campi.where((x) => chiave(x.nome) == chiave(c.nome)).firstOrNull;
+      if (v != null) c.valore = v.valore;
+    }
+    for (final x in a.campi.where((x) => x.valore.trim().isNotEmpty)) {
+      if (!s.campi.any((k) => chiave(k.nome) == chiave(x.nome))) s.campi.add(Campo(x.nome, x.valore));
+    }
+    final righe = [
+      for (final r in a.righe.where((r) => !r.vuota))
+        RigaScheda(
+          testi: [
+            for (final col in s.colonne)
+              if (a.colonne.indexWhere((x) => chiave(x) == chiave(col)) case final k when k >= 0 && k < r.testi.length)
+                r.testi[k]
+              else
+                '',
+          ],
+          quantita: r.quantita,
+          prezzo: r.prezzo,
+        ),
+    ];
+    // i lavori scritti in una colonna che la scheda non ha: nella prima, per non perderli
+    for (final (i, r) in a.righe.where((r) => !r.vuota).indexed) {
+      if (righe[i].testi.every((t) => t.trim().isEmpty) && s.colonne.isNotEmpty) {
+        righe[i].testi[0] = r.testi.where((t) => t.trim().isNotEmpty).join(' ');
+      }
+    }
+    if (righe.isNotEmpty) s.righe = righe;
+    if (a.note.trim().isNotEmpty) s.note = 'Problema riferito dal cliente: ${a.note.trim()}';
+    n = Nota(scheda: true, testo: s.testo, cartella: acc.cartella, colore: acc.colore);
+    await archivio.salvaNota(n);
+  }
+  if (context.mounted) await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SchermataNota(n!)));
 }
 
 /// «Lavori fatti su questa vettura»: le schede di prima, toccandone una si apre.
@@ -144,8 +237,10 @@ class LavoriDelMezzo extends StatelessWidget {
       child: ExpansionTile(
         tilePadding: EdgeInsets.zero,
         leading: const Icon(Icons.history_rounded, color: accento),
-        title: Text('Lavori già fatti (${l.length})',
-            style: const TextStyle(color: navy, fontWeight: FontWeight.w800, fontSize: 14.5)),
+        title: Text(
+          'Lavori già fatti (${l.length})',
+          style: const TextStyle(color: navy, fontWeight: FontWeight.w800, fontSize: 14.5),
+        ),
         children: [
           for (final (n, s) in l)
             ListTile(
@@ -153,9 +248,13 @@ class LavoriDelMezzo extends StatelessWidget {
               dense: true,
               title: Text('${giornoScritto(s.data)} · ${s.nome}', style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text(
-                  s.righe.where((r) => !r.vuota).map((r) => r.testi.where((t) => t.trim().isNotEmpty).join(' ')).join(', '),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis),
+                s.righe
+                    .where((r) => !r.vuota)
+                    .map((r) => r.testi.where((t) => t.trim().isNotEmpty).join(' '))
+                    .join(', '),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SchermataNota(n))),
             ),
@@ -183,6 +282,7 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
   final _indirizzo = TextEditingController();
   final _problema = TextEditingController();
   final _lavori = TextEditingController();
+  late final _numero = TextEditingController(text: prossimoNumero());
   final _fuoco = FocusNode();
   // le vetture del cliente (nascoste nella sua cartella): se ne sceglie una, o se ne scrive una nuova
   late List<List<Campo>> _mezzi = leggiMezzi(widget.cartella?.campi ?? '');
@@ -200,7 +300,7 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
 
   @override
   void dispose() {
-    for (final c in [_nome, _telefono, _email, _indirizzo, _problema, _lavori]) {
+    for (final c in [_nome, _telefono, _email, _indirizzo, _problema, _lavori, _numero]) {
       c.dispose();
     }
     _fuoco.dispose();
@@ -220,14 +320,21 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
   }
 
   /// I dati da compilare: quelli della vettura scelta (più quelli del settore che mancano), o vuoti per una nuova.
-  List<Campo> _datiDel(int? i) => campiDaMostrare(i == null ? '' : scriviCampi(_mezzi[i]));
+  /// I km (e gli altri dati della visita) restano vuoti: sono quelli di oggi, si riscrivono.
+  List<Campo> _datiDel(int? i) => [
+    for (final c in campiDaMostrare(i == null ? '' : scriviCampi(_mezzi[i])))
+      datoDellaVisita(c.nome) ? Campo(c.nome) : c,
+  ];
 
   Future<void> _togli(int i) async {
     final c = _cliente;
     if (c == null) return;
-    if (!await conferma(context, 'Togliere ${nomeMezzo(_mezzi[i])}?',
-        'Non compare più fra quelli di ${c.nome}. Le schede dei lavori già fatti restano nella cartella.',
-        si: 'Togli')) {
+    if (!await conferma(
+      context,
+      'Togliere ${nomeMezzo(_mezzi[i])}?',
+      'Non compare più fra quelli di ${c.nome}. Le schede dei lavori già fatti restano nella cartella.',
+      si: 'Togli',
+    )) {
       return;
     }
     _mezzi.removeAt(i);
@@ -237,10 +344,10 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
   }
 
   void _scegli(int? i) => setState(() {
-        _scelto = i;
-        _campi = _datiDel(i);
-        _versione++;
-      });
+    _scelto = i;
+    _campi = _datiDel(i);
+    _versione++;
+  });
 
   List<Cartella> _clienti(String testo) {
     final t = testo.toLowerCase().trim();
@@ -259,6 +366,8 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
       setState(() => _errore = 'Scrivi il nome del cliente');
       return;
     }
+    final numero = _numero.text.trim().isEmpty ? prossimoNumero() : _numero.text.trim();
+    final gia = accettazioneNumero(numero);
     _salvando = true;
     try {
       // il cliente: quello scelto, altrimenti si cerca per nome o telefono, altrimenti nasce
@@ -279,7 +388,7 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
 
       // la scheda dell'accettazione nella sua cartella, con i dati di oggi e i lavori richiesti
       final m = modelloScelto ?? modelli.first;
-      final s = Scheda.daModello(m);
+      final s = Scheda.daModello(m)..numero = numero;
       s.nome = 'Accettazione · ${m.nomeScheda}';
       for (final campo in s.campi) {
         final v = _campi.where((x) => x.nome.toLowerCase().trim() == campo.nome.toLowerCase().trim()).firstOrNull;
@@ -302,10 +411,18 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
       }
       // il problema che racconta il cliente: nelle note della scheda (nell'accettazione si chiamano così)
       s.note = _problema.text.trim();
-      final n = Nota(scheda: true, testo: s.testo, cartella: c.id, colore: impostazioni.coloreNuove);
+      // stesso numero = la stessa accettazione corretta: si sovrascrive, con il suo PDF
+      final n = gia?.$1 ?? Nota(scheda: true, testo: '', cartella: c.id, colore: impostazioni.coloreNuove);
+      n
+        ..testo = s.testo
+        ..cartella = c.id;
       await archivio.salvaNota(n);
+      await salvaPdfScheda(n, s);
       if (!mounted) return;
-      avviso(context, 'Accettazione salvata nella cartella di ${c.nome}');
+      avviso(
+        context,
+        'Accettazione n. $numero ${gia == null ? 'salvata' : 'corretta'} nella cartella di ${c.nome}, con il PDF',
+      );
       Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => SchermataNota(n)));
     } catch (e) {
       if (mounted) avviso(context, fraseErrore('Non sono riuscito a salvare l\'accettazione.', e));
@@ -315,145 +432,208 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
   }
 
   Widget _campo(TextEditingController c, String nome, IconData icona, TextInputType tipo) => Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: TextField(
-            controller: c, keyboardType: tipo, decoration: InputDecoration(labelText: nome, prefixIcon: Icon(icona))),
-      );
+    padding: const EdgeInsets.only(top: 12),
+    child: TextField(
+      controller: c,
+      keyboardType: tipo,
+      decoration: InputDecoration(labelText: nome, prefixIcon: Icon(icona)),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Column(children: [
-        TestataSemplice(titolo: 'Nuova accettazione', indietro: () => Navigator.maybePop(context)),
-        Expanded(
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(14, 16, 14, 24 + MediaQuery.of(context).padding.bottom),
-            children: [
-              CardTk(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  const TitoloSezione('Cliente'),
-                  const SizedBox(height: 6),
-                  // il nome cerca fra i clienti che ci sono già: toccandone uno si riempie tutto
-                  RawAutocomplete<Cartella>(
-                    textEditingController: _nome,
-                    focusNode: _fuoco,
-                    displayStringForOption: (c) => c.nome,
-                    optionsBuilder: (v) => widget.cartella != null ? const [] : _clienti(v.text),
-                    onSelected: (c) => setState(() => _riempi(c)),
-                    fieldViewBuilder: (context, controller, focus, _) => TextField(
-                      controller: controller,
-                      focusNode: focus,
-                      autofocus: widget.cartella == null,
-                      textCapitalization: TextCapitalization.words,
-                      onChanged: (_) => _errore == null ? null : setState(() => _errore = null),
-                      decoration: InputDecoration(
-                          labelText: 'Nome e cognome',
-                          prefixIcon: const Icon(Icons.person_rounded),
-                          helperText: widget.cartella == null ? 'Se è già un tuo cliente, sceglilo dall\'elenco' : null,
-                          errorText: _errore),
-                    ),
-                    optionsViewBuilder: (context, scelto, opzioni) => Align(
-                      alignment: Alignment.topLeft,
-                      child: Material(
-                        elevation: 6,
-                        borderRadius: BorderRadius.circular(14),
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(maxHeight: 280, maxWidth: MediaQuery.of(context).size.width - 60),
-                          child: ListView(padding: EdgeInsets.zero, shrinkWrap: true, children: [
-                            for (final c in opzioni)
-                              ListTile(
-                                leading: const Icon(Icons.person_rounded, color: accento),
-                                title: Text(c.nome, style: const TextStyle(fontWeight: FontWeight.w700)),
-                                subtitle: c.telefono.isEmpty ? null : Text(c.telefono),
-                                onTap: () => scelto(c),
-                              ),
-                          ]),
+      body: Column(
+        children: [
+          TestataSemplice(titolo: 'Nuova accettazione', indietro: () => Navigator.maybePop(context)),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(14, 16, 14, 24 + MediaQuery.of(context).padding.bottom),
+              children: [
+                CardTk(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const TitoloSezione('Numero dell\'accettazione'),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: _numero,
+                        keyboardType: TextInputType.number,
+                        onChanged: (_) => setState(() {}),
+                        decoration: InputDecoration(
+                          prefixIcon: const Icon(Icons.tag_rounded),
+                          helperMaxLines: 3,
+                          helperText: switch (accettazioneNumero(_numero.text)) {
+                            (final n, _) =>
+                              'C\'è già l\'accettazione n. ${_numero.text.trim()}'
+                                  '${archivio.cartella(n.cartella)?.nome.replaceFirst(RegExp(r'^'), ' di ') ?? ''}: salvando la correggi '
+                                  '(si sovrascrive, PDF compreso).',
+                            null =>
+                              'Una nuova ha il numero dopo l\'ultimo. Lo stesso numero di una già fatta la corregge.',
+                          },
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                  _campo(_telefono, 'Telefono', Icons.call_rounded, TextInputType.phone),
-                  _campo(_email, 'Email', Icons.mail_rounded, TextInputType.emailAddress),
-                  _campo(_indirizzo, 'Indirizzo', Icons.place_rounded, TextInputType.streetAddress),
-                ]),
-              ),
-              const SizedBox(height: 14),
-              CardTk(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  TitoloSezione(titoloMezzo),
-                  if (_mezzi.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Wrap(spacing: 8, runSpacing: 8, children: [
-                      for (var i = 0; i < _mezzi.length; i++)
-                        // tocco lungo: si toglie dall'archivio del cliente (venduta, rottamata…)
-                        GestureDetector(
-                          onLongPress: () => _togli(i),
-                          child: ChoiceChip(
-                            label: Text(nomeMezzo(_mezzi[i])),
-                            selected: _scelto == i,
-                            onSelected: (_) => _scegli(i),
+                ),
+                const SizedBox(height: 14),
+                CardTk(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const TitoloSezione('Cliente'),
+                      const SizedBox(height: 6),
+                      // il nome cerca fra i clienti che ci sono già: toccandone uno si riempie tutto
+                      RawAutocomplete<Cartella>(
+                        textEditingController: _nome,
+                        focusNode: _fuoco,
+                        displayStringForOption: (c) => c.nome,
+                        optionsBuilder: (v) => widget.cartella != null ? const [] : _clienti(v.text),
+                        onSelected: (c) => setState(() => _riempi(c)),
+                        fieldViewBuilder: (context, controller, focus, _) => TextField(
+                          controller: controller,
+                          focusNode: focus,
+                          autofocus: widget.cartella == null,
+                          textCapitalization: TextCapitalization.words,
+                          onChanged: (_) => _errore == null ? null : setState(() => _errore = null),
+                          decoration: InputDecoration(
+                            labelText: 'Nome e cognome',
+                            prefixIcon: const Icon(Icons.person_rounded),
+                            helperText: widget.cartella == null
+                                ? 'Se è già un tuo cliente, sceglilo dall\'elenco'
+                                : null,
+                            errorText: _errore,
                           ),
                         ),
-                      ChoiceChip(
-                        avatar: _scelto == null ? null : const Icon(Icons.add_rounded, size: 18),
-                        label: const Text('Aggiungi'),
-                        selected: _scelto == null,
-                        onSelected: (_) => _scegli(null),
+                        optionsViewBuilder: (context, scelto, opzioni) => Align(
+                          alignment: Alignment.topLeft,
+                          child: Material(
+                            elevation: 6,
+                            borderRadius: BorderRadius.circular(14),
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxHeight: 280,
+                                maxWidth: MediaQuery.of(context).size.width - 60,
+                              ),
+                              child: ListView(
+                                padding: EdgeInsets.zero,
+                                shrinkWrap: true,
+                                children: [
+                                  for (final c in opzioni)
+                                    ListTile(
+                                      leading: const Icon(Icons.person_rounded, color: accento),
+                                      title: Text(c.nome, style: const TextStyle(fontWeight: FontWeight.w700)),
+                                      subtitle: c.telefono.isEmpty ? null : Text(c.telefono),
+                                      onTap: () => scelto(c),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
-                    ]),
-                    const SizedBox(height: 6),
-                    const Text('Tocca per scegliere; tieni premuto per toglierla dall\'elenco.',
-                        style: TextStyle(color: grigio500, fontSize: 12)),
-                  ],
-                  EditorCampi(_campi, key: ValueKey(_versione)),
-                  if (_scelto != null && _cliente != null) LavoriDelMezzo(_cliente!, _mezzi[_scelto!]),
-                ]),
-              ),
-              const SizedBox(height: 14),
-              CardTk(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  const TitoloSezione('Problema riferito dal cliente'),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: _problema,
-                    minLines: 2,
-                    maxLines: 8,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: const InputDecoration(hintText: 'Cosa ha notato il cliente, es. rumore quando frena'),
+                      _campo(_telefono, 'Telefono', Icons.call_rounded, TextInputType.phone),
+                      _campo(_email, 'Email', Icons.mail_rounded, TextInputType.emailAddress),
+                      _campo(_indirizzo, 'Indirizzo', Icons.place_rounded, TextInputType.streetAddress),
+                    ],
                   ),
-                ]),
-              ),
-              const SizedBox(height: 14),
-              CardTk(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  const TitoloSezione('Lavori da fare'),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: _lavori,
-                    minLines: 3,
-                    maxLines: 8,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: const InputDecoration(hintText: 'Uno per riga, es. Tagliando, Controllo freni'),
+                ),
+                const SizedBox(height: 14),
+                CardTk(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TitoloSezione(titoloMezzo),
+                      if (_mezzi.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (var i = 0; i < _mezzi.length; i++)
+                              // tocco lungo: si toglie dall'archivio del cliente (venduta, rottamata…)
+                              GestureDetector(
+                                onLongPress: () => _togli(i),
+                                child: ChoiceChip(
+                                  label: Text(nomeMezzo(_mezzi[i])),
+                                  selected: _scelto == i,
+                                  onSelected: (_) => _scegli(i),
+                                ),
+                              ),
+                            ChoiceChip(
+                              avatar: _scelto == null ? null : const Icon(Icons.add_rounded, size: 18),
+                              label: const Text('Aggiungi'),
+                              selected: _scelto == null,
+                              onSelected: (_) => _scegli(null),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        const Text(
+                          'Tocca per scegliere; tieni premuto per toglierla dall\'elenco.',
+                          style: TextStyle(color: grigio500, fontSize: 12),
+                        ),
+                      ],
+                      EditorCampi(_campi, key: ValueKey(_versione)),
+                      if (_scelto != null && _cliente != null) LavoriDelMezzo(_cliente!, _mezzi[_scelto!]),
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                  const Text(
-                      'Quello che fai dopo (ricambi, ore, prezzi) lo scrivi nella scheda; sul foglio stampato ci sono '
-                      'le righe vuote per scriverlo a penna.',
-                      style: TextStyle(color: grigio500, fontSize: 12.5, height: 1.35)),
-                ]),
-              ),
-              const SizedBox(height: 16),
-              BottoneTk(testo: 'Salva e apri la scheda', icona: Icons.check_rounded, onTap: _salva),
-              const SizedBox(height: 8),
-              const Text(
-                'Il cliente e i suoi dati restano nella sua cartella; la scheda si stampa con l\'intestazione della tua attività.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: grigio500, fontSize: 12.5),
-              ),
-            ],
+                ),
+                const SizedBox(height: 14),
+                CardTk(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const TitoloSezione('Problema riferito dal cliente'),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: _problema,
+                        minLines: 2,
+                        maxLines: 8,
+                        textCapitalization: TextCapitalization.sentences,
+                        decoration: const InputDecoration(
+                          hintText: 'Cosa ha notato il cliente, es. rumore quando frena',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                CardTk(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const TitoloSezione('Lavori da fare'),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: _lavori,
+                        minLines: 3,
+                        maxLines: 8,
+                        textCapitalization: TextCapitalization.sentences,
+                        decoration: const InputDecoration(hintText: 'Uno per riga, es. Tagliando, Controllo freni'),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Quello che fai dopo (ricambi, ore, prezzi) lo scrivi nella scheda; sul foglio stampato ci sono '
+                        'le righe vuote per scriverlo a penna.',
+                        style: TextStyle(color: grigio500, fontSize: 12.5, height: 1.35),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                BottoneTk(testo: 'Salva e apri la scheda', icona: Icons.check_rounded, onTap: _salva),
+                const SizedBox(height: 8),
+                const Text(
+                  'Il cliente e i suoi dati restano nella sua cartella; la scheda si stampa con l\'intestazione della tua attività.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: grigio500, fontSize: 12.5),
+                ),
+              ],
+            ),
           ),
-        ),
-      ]),
+        ],
+      ),
     );
   }
 }
