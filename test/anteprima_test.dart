@@ -231,6 +231,7 @@ void main() {
     expect(archivio.documentiIn(c.id).where((d) => d.nome.startsWith(pdfDel(primo))).length, 1, reason: 'PDF salvato da solo');
 
     // seconda accettazione dello stesso cliente: la vettura si sceglie, i km restano vuoti, il numero è il prossimo
+    await t.pumpWidget(const SizedBox());
     await t.pumpWidget(MaterialApp(home: SchermataAccettazione(cartella: c)));
     await t.pump(const Duration(milliseconds: 300));
     final km = t.widget<TextField>(find.widgetWithText(TextField, 'Km'));
@@ -259,6 +260,7 @@ void main() {
 
     // dall'accettazione la scheda dei lavori: stesso numero, stessa vettura, i lavori come righe
     late BuildContext ctx;
+    await t.pumpWidget(const SizedBox());
     await t.pumpWidget(MaterialApp(home: Builder(builder: (c) {
       ctx = c;
       return const SizedBox();
