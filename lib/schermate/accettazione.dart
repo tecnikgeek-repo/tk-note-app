@@ -117,6 +117,7 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
   final _telefono = TextEditingController();
   final _email = TextEditingController();
   final _indirizzo = TextEditingController();
+  final _problema = TextEditingController();
   final _lavori = TextEditingController();
   final _fuoco = FocusNode();
   late List<Campo> _campi = campiDaMostrare(widget.cartella?.campi ?? '');
@@ -132,7 +133,7 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
 
   @override
   void dispose() {
-    for (final c in [_nome, _telefono, _email, _indirizzo, _lavori]) {
+    for (final c in [_nome, _telefono, _email, _indirizzo, _problema, _lavori]) {
       c.dispose();
     }
     _fuoco.dispose();
@@ -206,6 +207,8 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
             RigaScheda(testi: [for (var i = 0; i < s.colonne.length; i++) i == k ? l : ''], prezzo: 0),
         ];
       }
+      // il problema che racconta il cliente: nelle note della scheda (nell'accettazione si chiamano così)
+      s.note = _problema.text.trim();
       final n = Nota(scheda: true, testo: s.testo, cartella: c.id, colore: impostazioni.coloreNuove);
       await archivio.salvaNota(n);
       if (!mounted) return;
@@ -292,7 +295,21 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
               const SizedBox(height: 14),
               CardTk(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  const TitoloSezione('Lavori richiesti'),
+                  const TitoloSezione('Problema riferito dal cliente'),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: _problema,
+                    minLines: 2,
+                    maxLines: 8,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: const InputDecoration(hintText: 'Cosa ha notato il cliente, es. rumore quando frena'),
+                  ),
+                ]),
+              ),
+              const SizedBox(height: 14),
+              CardTk(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  const TitoloSezione('Lavori da fare'),
                   const SizedBox(height: 6),
                   TextField(
                     controller: _lavori,
@@ -301,6 +318,11 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
                     textCapitalization: TextCapitalization.sentences,
                     decoration: const InputDecoration(hintText: 'Uno per riga, es. Tagliando, Controllo freni'),
                   ),
+                  const SizedBox(height: 8),
+                  const Text(
+                      'Quello che fai dopo (ricambi, ore, prezzi) lo scrivi nella scheda; sul foglio stampato ci sono '
+                      'le righe vuote per scriverlo a penna.',
+                      style: TextStyle(color: grigio500, fontSize: 12.5, height: 1.35)),
                 ]),
               ),
               const SizedBox(height: 16),

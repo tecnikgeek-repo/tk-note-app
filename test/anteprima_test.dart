@@ -162,7 +162,8 @@ void main() {
       final s = Scheda.daModello(modelliPronti.firstWhere((m) => m.id == 'auto'))
         ..nome = 'Accettazione · Manutenzione auto'
         ..campi = [Campo('Targa', 'AB123CD'), Campo('Modello', 'Fiat Panda'), Campo('Km', '125.000')]
-        ..righe = [RigaScheda(testi: ['', 'Tagliando']), RigaScheda(testi: ['', 'Controllo freni'])];
+        ..righe = [RigaScheda(testi: ['', 'Tagliando']), RigaScheda(testi: ['', 'Controllo freni'])]
+        ..note = 'Rumore quando frena, spia motore accesa a freddo';
       final pdf = await pdfDaScheda(s, cliente: 'Bar Esempio', contatti: ['000 0000000']);
       Directory('build/anteprime').createSync(recursive: true);
       File('build/anteprime/20-accettazione.pdf').writeAsBytesSync(pdf);
@@ -199,6 +200,7 @@ void main() {
     await t.enterText(find.widgetWithText(TextField, 'Telefono'), '333 7654321');
     await t.enterText(find.widgetWithText(TextField, 'Targa'), 'ZZ999ZZ');
     await t.enterText(find.widgetWithText(TextField, 'Km'), '80.000');
+    await t.enterText(find.widgetWithText(TextField, 'Cosa ha notato il cliente, es. rumore quando frena'), 'Vibra in autostrada');
     await t.enterText(find.byType(TextField).last, 'Tagliando\nCambio gomme');
     await t.runAsync(() async {
       await t.tap(find.text('Salva e apri la scheda'));
@@ -215,6 +217,7 @@ void main() {
     expect(s.accettazione, isTrue);
     expect(s.campi.firstWhere((x) => x.nome == 'Targa').valore, 'ZZ999ZZ');
     expect(s.righe.map((r) => r.testi.join(' ').trim()), ['Tagliando', 'Cambio gomme']);
+    expect(s.note, 'Vibra in autostrada');
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 2));
   });

@@ -162,6 +162,11 @@ Future<Uint8List> pdfDaScheda(Scheda s,
   final grigio = PdfColor.fromInt(0xFFCBD5E1);
   final chiaro = PdfColor.fromInt(0xFFF1F5F9);
   final righe = s.righe.where((r) => !r.vuota).toList();
+  // l'accettazione si stampa da riempire a penna: righe vuote per ricambi e lavori fatti, prezzi a zero lasciati in bianco
+  final acc = s.accettazione;
+  final vuote = acc ? (righe.length < 12 ? 15 - righe.length : 3) : 0;
+  final soldi = !acc || s.totale > 0;
+  String prezzo(int c) => acc && c == 0 ? '' : euro(c);
   pw.Widget cella(String t, {bool grassetto = false, bool destra = false, PdfColor? colore}) => pw.Padding(
         padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 4),
         child: pw.Text(t,
@@ -210,6 +215,22 @@ Future<Uint8List> pdfDaScheda(Scheda s,
             ]),
         ]),
       pw.SizedBox(height: 16),
+      // il problema che racconta il cliente, prima dei lavori; vuoto = righe per scriverlo a mano
+      if (acc) ...[
+        pw.Text('PROBLEMA RIFERITO DAL CLIENTE',
+            style: pw.TextStyle(fontSize: 8, color: PdfColors.grey600, fontWeight: pw.FontWeight.bold)),
+        pw.SizedBox(height: 4),
+        pw.Container(
+          width: double.infinity,
+          constraints: const pw.BoxConstraints(minHeight: 54),
+          padding: const pw.EdgeInsets.all(8),
+          decoration: pw.BoxDecoration(border: pw.Border.all(color: grigio), borderRadius: pw.BorderRadius.circular(4)),
+          child: pw.Text(s.note.trim(), style: const pw.TextStyle(fontSize: 10, lineSpacing: 2)),
+        ),
+        pw.SizedBox(height: 14),
+        pw.Text('LAVORI E RICAMBI', style: pw.TextStyle(fontSize: 8, color: PdfColors.grey600, fontWeight: pw.FontWeight.bold)),
+        pw.SizedBox(height: 4),
+      ],
       pw.Table(
         border: pw.TableBorder(horizontalInside: pw.BorderSide(color: grigio, width: .5), bottom: pw.BorderSide(color: grigio)),
         columnWidths: {
@@ -234,8 +255,12 @@ Future<Uint8List> pdfDaScheda(Scheda s,
             pw.TableRow(children: [
               for (var k = 0; k < s.colonne.length; k++) cella(k < r.testi.length ? r.testi[k] : ''),
               cella(numeroScritto(r.quante), destra: true),
-              cella(euro(r.prezzo), destra: true),
-              cella(euro(r.importo), destra: true),
+              cella(prezzo(r.prezzo), destra: true),
+              cella(prezzo(r.importo), destra: true),
+            ]),
+          for (var i = 0; i < vuote; i++)
+            pw.TableRow(children: [
+              for (var k = 0; k < s.colonne.length + 3; k++) pw.SizedBox(height: 22),
             ]),
         ],
       ),
@@ -244,12 +269,20 @@ Future<Uint8List> pdfDaScheda(Scheda s,
         alignment: pw.Alignment.centerRight,
         child: pw.Container(
           padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: pw.BoxDecoration(color: navyPdf, borderRadius: pw.BorderRadius.circular(6)),
-          child: pw.Text('Totale  ${euro(s.totale)}',
-              style: pw.TextStyle(color: PdfColors.white, fontSize: 14, fontWeight: pw.FontWeight.bold)),
+          decoration: soldi
+              ? pw.BoxDecoration(color: navyPdf, borderRadius: pw.BorderRadius.circular(6))
+              : pw.BoxDecoration(border: pw.Border.all(color: navyPdf), borderRadius: pw.BorderRadius.circular(6)),
+          // senza prezzi il totale resta in bianco, da scrivere a penna
+          child: soldi
+              ? pw.Text('Totale  ${euro(s.totale)}',
+                  style: pw.TextStyle(color: PdfColors.white, fontSize: 14, fontWeight: pw.FontWeight.bold))
+              : pw.Row(mainAxisSize: pw.MainAxisSize.min, children: [
+                  pw.Text('Totale', style: pw.TextStyle(color: navyPdf, fontSize: 14, fontWeight: pw.FontWeight.bold)),
+                  pw.SizedBox(width: 110, height: 18),
+                ]),
         ),
       ),
-      if (s.note.trim().isNotEmpty) ...[
+      if (!acc && s.note.trim().isNotEmpty) ...[
         pw.SizedBox(height: 18),
         pw.Text('NOTE', style: pw.TextStyle(fontSize: 8, color: PdfColors.grey600, fontWeight: pw.FontWeight.bold)),
         pw.SizedBox(height: 3),

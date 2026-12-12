@@ -263,8 +263,20 @@ class _PannelloSchedaState extends State<PannelloScheda> {
       }
       final pdf = await pdfDaScheda(s, cliente: _cliente, contatti: _contatti);
       if (scelta == 'salva') {
-        await archivio.aggiungiDocumento(widget.nota.cartella!, _nomeFile, Stream.value(pdf));
-        if (mounted) avviso(context, 'PDF salvato nella cartella di ${_cliente.isEmpty ? 'questo cliente' : _cliente}');
+        // la stessa scheda salvata di nuovo: il PDF di prima si aggiorna, non se ne aggiunge un altro
+        final uguale = archivio
+            .documentiIn(widget.nota.cartella!)
+            .where((d) => d.nome.toLowerCase() == _nomeFile.toLowerCase())
+            .firstOrNull;
+        if (uguale != null) {
+          await archivio.sostituisciDocumento(uguale, Stream.value(pdf));
+        } else {
+          await archivio.aggiungiDocumento(widget.nota.cartella!, _nomeFile, Stream.value(pdf));
+        }
+        if (mounted) {
+          avviso(context,
+              'PDF ${uguale != null ? 'aggiornato' : 'salvato'} nella cartella di ${_cliente.isEmpty ? 'questo cliente' : _cliente}');
+        }
         return;
       }
       final dir = await getTemporaryDirectory();
@@ -434,7 +446,9 @@ class _PannelloSchedaState extends State<PannelloScheda> {
             s.note = t;
             widget.cambiato();
           },
-          decoration: const InputDecoration(labelText: 'Note (garanzia, prossimo controllo…)', alignLabelWithHint: true),
+          decoration: InputDecoration(
+              labelText: s.accettazione ? 'Problema riferito dal cliente' : 'Note (garanzia, prossimo controllo…)',
+              alignLabelWithHint: true),
         ),
       ),
       const SizedBox(height: 16),
