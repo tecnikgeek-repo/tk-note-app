@@ -225,34 +225,55 @@ class EsitoArrivo {
 /// Esegue un arrivo da tk-clienti (stesso telefono o un altro dispositivo): PDF nella cartella del cliente
 /// (lo stesso nome si aggiorna, non si raddoppia), un conto per preventivo, o solo la cartella.
 /// Lancia una frase se il PDF non è arrivato.
-Future<EsitoArrivo> eseguiArrivo(Archivio a, Map<String, dynamic> m, {required int colore}) async {
-  final c = await cartellaDelCliente(a, ClienteCoppia.daJson(m['cliente'] as String?));
+/// Le sottocartelle di una cartella, a ogni livello, col percorso scritto («Pick up › Tagliandi»).
+List<(Cartella, String)> sottocartelleDi(Archivio a, int id, [String prima = '']) => [
+  for (final x in a.cartelleIn(id)) ...[
+    (x, prima.isEmpty ? x.nome : '$prima › ${x.nome}'),
+    ...sottocartelleDi(a, x.id, prima.isEmpty ? x.nome : '$prima › ${x.nome}'),
+  ],
+];
+
+/// Il PDF arrivato nella cartella: se ce n'è già uno con lo stesso nome si aggiorna. True = aggiornato.
+Future<bool> _metti(Archivio a, int cartella, File f, String nome) async {
+  final uguale = a.documentiIn(cartella).where((d) => d.nome.toLowerCase() == nome.toLowerCase()).firstOrNull;
+  if (uguale != null) {
+    await a.sostituisciDocumento(uguale, f.openRead());
+  } else {
+    await a.aggiungiDocumento(cartella, nome, f.openRead());
+  }
+  try {
+    f.deleteSync();
+  } catch (_) {}
+  return uguale != null;
+}
+
+/// [dove] = la cartella scelta (il cliente o una sua sottocartella, es. «Pick up»); altrimenti quella del cliente.
+Future<EsitoArrivo> eseguiArrivo(Archivio a, Map<String, dynamic> m, {required int colore, int? dove}) async {
+  final cli = await cartellaDelCliente(a, ClienteCoppia.daJson(m['cliente'] as String?));
+  final scelta = dove == null ? null : a.cartella(dove);
+  final c = scelta != null && (scelta.id == cli.id || sottocartelleDi(a, cli.id).any((x) => x.$1.id == scelta.id))
+      ? scelta
+      : cli;
+  final percorso = m['percorso'] as String?;
+  final pdf = percorso == null || !File(percorso).existsSync() ? null : File(percorso);
+  final nome = (m['nome'] as String?)?.trim().isNotEmpty == true ? m['nome'] as String : 'Preventivo.pdf';
   switch (m['cosa']) {
     case 'documento':
-      final percorso = m['percorso'] as String?;
-      if (percorso == null || !File(percorso).existsSync()) {
+      if (pdf == null) {
         throw 'Il PDF del preventivo non è arrivato: rimandalo da tk-clienti.';
       }
-      final f = File(percorso);
-      final nome = (m['nome'] as String?)?.trim().isNotEmpty == true ? m['nome'] as String : 'Preventivo.pdf';
-      final uguale = a.documentiIn(c.id).where((d) => d.nome.toLowerCase() == nome.toLowerCase()).firstOrNull;
-      if (uguale != null) {
-        await a.sostituisciDocumento(uguale, f.openRead());
-      } else {
-        await a.aggiungiDocumento(c.id, nome, f.openRead());
-      }
-      try {
-        f.deleteSync();
-      } catch (_) {}
+      final aggiornato = await _metti(a, c.id, pdf, nome);
       return EsitoArrivo(
         c,
         nome.toLowerCase().startsWith('accettazione')
             ? 'Accettazione messa in «${c.nome}»'
-            : uguale != null
+            : aggiornato
             ? 'Preventivo aggiornato in «${c.nome}»'
             : 'Preventivo messo in «${c.nome}»',
       );
     case 'conto':
+      // il conto arriva col PDF del preventivo: tutti e due nella stessa cartella
+      if (pdf != null) await _metti(a, c.id, pdf, nome);
       final titolo = (m['titolo'] as String?)?.trim() ?? '';
       final importo = int.tryParse('${m['importo'] ?? ''}') ?? 0;
       final gia = titolo.isEmpty ? null : a.noteIn(c.id).where((n) => n.conto && n.titolo.trim() == titolo).firstOrNull;
@@ -271,7 +292,7 @@ Future<EsitoArrivo> eseguiArrivo(Archivio a, Map<String, dynamic> m, {required i
         c,
         gia != null
             ? '${titolo.isEmpty ? 'Conto' : titolo}: c\'era già in «${c.nome}»'
-            : 'Conto ${titolo.isEmpty ? '' : '«$titolo» '}in «${c.nome}»',
+            : 'Conto ${titolo.isEmpty ? '' : '«$titolo» '}${pdf != null ? 'e PDF ' : ''}in «${c.nome}»',
         nota: n,
       );
     default:

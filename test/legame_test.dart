@@ -18,6 +18,34 @@ class _Memoria implements MemoriaCoppia {
 }
 
 void main() {
+  test('PDF e conto da tk-clienti nella sottocartella scelta; il conto porta anche il PDF', () async {
+    final a = await archivioDiProva();
+    final cli = ClienteCoppia(uid: 'cli7', nome: 'Paolo Neri', telefono: '333 7777777');
+    final c = await cartellaDelCliente(a, cli);
+    final pick = await a.salvaCartella(Cartella(padre: c.id, nome: 'Pick up'));
+    expect(sottocartelleDi(a, c.id).map((x) => x.$2), ['Pick up']);
+    final tmp = await Directory.systemTemp.createTemp('tknote-arrivo');
+    File pdf(String n) => File('${tmp.path}/$n')..writeAsBytesSync(utf8.encode('%PDF-1.4 prova'));
+    final e = await eseguiArrivo(a,
+        {'cosa': 'documento', 'cliente': cli.json, 'percorso': pdf('p1.pdf').path, 'nome': 'Preventivo 7.pdf'},
+        colore: 1, dove: pick.id);
+    expect(e.cartella.id, pick.id);
+    expect(a.documentiIn(pick.id).map((d) => d.nome), ['Preventivo 7.pdf']);
+    expect(a.documentiIn(c.id), isEmpty);
+    final k = await eseguiArrivo(a, {
+      'cosa': 'conto', 'cliente': cli.json, 'titolo': 'Preventivo 8', 'importo': '12000',
+      'percorso': pdf('p2.pdf').path, 'nome': 'Preventivo 8.pdf',
+    }, colore: 1, dove: pick.id);
+    expect(k.nota?.cartella, pick.id);
+    expect(a.documentiIn(pick.id).map((d) => d.nome).toSet(), {'Preventivo 7.pdf', 'Preventivo 8.pdf'});
+    // senza scelta (o con una cartella di un altro) va nella cartella del cliente
+    final altro = await a.salvaCartella(Cartella(nome: 'Altro'));
+    final z = await eseguiArrivo(a,
+        {'cosa': 'documento', 'cliente': cli.json, 'percorso': pdf('p3.pdf').path, 'nome': 'Preventivo 9.pdf'},
+        colore: 1, dove: altro.id);
+    expect(z.cartella.id, c.id);
+  });
+
   test('il legame tiene anche se cambiano nome e telefono', () async {
     final a = await archivioDiProva();
     final c = await cartellaDelCliente(a, ClienteCoppia(uid: 'cli1', nome: 'Mario Rossi', telefono: '333 1234567'));

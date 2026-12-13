@@ -23,7 +23,19 @@ import 'nota.dart';
 /// Si esegue e si apre subito.
 Future<void> arrivoDaTkClienti(BuildContext context, Map<String, dynamic> m) async {
   try {
-    final e = await eseguiArrivo(archivio, m, colore: impostazioni.coloreNuove);
+    // PDF e conto: se il cliente ha delle sottocartelle (es. «Pick up») si sceglie dove metterli
+    int? dove;
+    if (m['cosa'] == 'documento' || m['cosa'] == 'conto') {
+      final c = await cartellaDelCliente(archivio, ClienteCoppia.daJson(m['cliente'] as String?));
+      final sotto = sottocartelleDi(archivio, c.id);
+      if (sotto.isNotEmpty && context.mounted) {
+        dove = await scegli<int>(context, m['cosa'] == 'conto' ? 'Dove metto il conto?' : 'Dove metto il PDF?', [
+          (c.id, Icons.person_rounded, 'Cartella di ${c.nome}'),
+          for (final (x, percorso) in sotto) (x.id, Icons.folder_rounded, percorso),
+        ]);
+      }
+    }
+    final e = await eseguiArrivo(archivio, m, colore: impostazioni.coloreNuove, dove: dove);
     await ricordaCoppia(impostazioni, 'coppia_ricevuto', e.testo);
     if (!context.mounted) return;
     // senza aspettare che la cartella si chiuda: il prossimo arrivo in fila non resta bloccato
