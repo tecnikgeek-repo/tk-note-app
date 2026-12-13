@@ -20,9 +20,10 @@ import 'scheda.dart';
 
 /// Cosa aggiungere: foglio dal basso. [cartella] null = elenco principale (niente documenti).
 Future<void> aggiungi(BuildContext context, int? cartella) async {
-  final cliente = cartella == null ? null : archivio.cartella(cartella);
+  // il cliente anche da una sua sottocartella (es. «Manutenzione veicolo»): lì si fa tutto come nella sua cartella
+  final cliente = clienteDi(cartella);
   final s = await scegli<String>(context, 'Aggiungi', [
-    if (cartella == null || (cliente?.cliente ?? false))
+    if (cartella == null || cliente != null)
       (
         'accettazione',
         Icons.assignment_turned_in_rounded,
@@ -50,7 +51,7 @@ Future<void> aggiungi(BuildContext context, int? cartella) async {
   if (s == null || !context.mounted) return;
   switch (s) {
     case 'accettazione':
-      await vai(context, SchermataAccettazione(cartella: cliente));
+      await vai(context, SchermataAccettazione(cartella: cliente, dove: cartella));
     case 'nota':
       await nuovaNota(context, lista: false, cartella: cartella);
     case 'lista':
@@ -59,7 +60,7 @@ Future<void> aggiungi(BuildContext context, int? cartella) async {
       // dal cliente: si può partire da una sua accettazione (stesso numero, stessa vettura, lavori richiesti)
       // o da una vettura del suo archivio (i suoi dati già scritti, i km da scrivere)
       final da = cartella == null ? const <(Nota, Scheda)>[] : accettazioniDaLavorare(cartella);
-      final mezzi = cliente != null && cliente.cliente ? leggiMezzi(cliente.campi) : const <List<Campo>>[];
+      final mezzi = cliente != null ? leggiMezzi(cliente.campi) : const <List<Campo>>[];
       if (da.isNotEmpty || mezzi.isNotEmpty) {
         final k = await scegli<String>(context, 'Scheda dei lavori', [
           for (final (i, (_, a)) in da.indexed)
@@ -70,12 +71,12 @@ Future<void> aggiungi(BuildContext context, int? cartella) async {
         ]);
         if (k == null || !context.mounted) return;
         if (k.startsWith('a')) {
-          await schedaDaAccettazione(context, da[int.parse(k.substring(1))].$1);
+          await schedaDaAccettazione(context, da[int.parse(k.substring(1))].$1, dove: cartella);
           return;
         }
         if (k.startsWith('m')) {
           final m = await modelloPerNuova(context);
-          if (m != null && context.mounted) await schedaDaMezzo(context, cliente!, mezzi[int.parse(k.substring(1))], m);
+          if (m != null && context.mounted) await schedaDaMezzo(context, cliente!, mezzi[int.parse(k.substring(1))], m, dove: cartella);
           return;
         }
       }
@@ -332,14 +333,15 @@ class SchermataCartella extends StatelessWidget {
                     ),
                     const SizedBox(height: 16),
                   ],
-                  if (c.cliente) ...[
+                  // le vetture del cliente anche dalle sue sottocartelle (es. «Manutenzione veicolo»)
+                  if (clienteDi(c.id) case final cli?) ...[
                     CardTk(
-                      onTap: () => vai(context, SchermataMezzi(c.id)),
+                      onTap: () => vai(context, SchermataMezzi(cli.id)),
                       child: Row(children: [
                         const Icon(Icons.directions_car_rounded, color: accento),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: Text('$titoloMezzi del cliente (${leggiMezzi(c.campi).length})',
+                          child: Text('$titoloMezzi del cliente (${leggiMezzi(cli.campi).length})',
                               style: const TextStyle(color: navy, fontSize: 15, fontWeight: FontWeight.w800)),
                         ),
                         const Icon(Icons.chevron_right_rounded, color: grigio500),

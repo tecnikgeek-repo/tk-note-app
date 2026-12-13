@@ -302,6 +302,40 @@ void main() {
         .single;
     expect(daMezzo.campi.firstWhere((x) => x.nome == 'Targa').valore, 'ZZ999ZZ');
     expect(daMezzo.campi.firstWhere((x) => x.nome == 'Km').valore, '');
+
+    // da una sottocartella del cliente («Manutenzione veicolo») si fa tutto come dalla sua cartella:
+    // accettazione col cliente e la sua vettura, PDF intestato a lui ma salvato nella sottocartella
+    final sotto = await t.runAsync(() => archivio.salvaCartella(Cartella(padre: c.id, nome: 'Manutenzione veicolo')));
+    expect(clienteDi(sotto!.id)?.id, c.id);
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(MaterialApp(home: SchermataAccettazione(cartella: clienteDi(sotto.id), dove: sotto.id)));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(t.widget<TextField>(find.widgetWithText(TextField, 'Targa')).controller!.text, 'ZZ999ZZ',
+        reason: 'la vettura del cliente si prende da sola');
+    final nuovo = t.widget<TextField>(find.byType(TextField).first).controller!.text;
+    await t.enterText(find.widgetWithText(TextField, 'Km'), '81.000');
+    await t.runAsync(() async {
+      await t.tap(find.text('Salva e apri la scheda'));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
+    await t.pump(const Duration(milliseconds: 300));
+    final accSotto = accettazioni().where((x) => x.$2.numero == nuovo).single;
+    expect(accSotto.$1.cartella, sotto.id, reason: 'resta nella sottocartella');
+    expect(archivio.documentiIn(sotto.id).where((d) => d.nome.startsWith(pdfDel(nuovo))).length, 1);
+    expect(accettazioniDaLavorare(sotto.id).map((x) => x.$2.numero), [nuovo]);
+    expect(accettazioniDaLavorare(c.id).map((x) => x.$2.numero), [nuovo], reason: 'il cliente le vede tutte');
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(MaterialApp(home: Builder(builder: (c) {
+      ctx = c;
+      return const SizedBox();
+    })));
+    await t.runAsync(() async {
+      unawaited(schedaDaAccettazione(ctx, accSotto.$1, dove: sotto.id));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
+    await t.pump(const Duration(milliseconds: 300));
+    expect(schedaLavoriNumero(sotto.id, nuovo)?.cartella, sotto.id);
+    expect(accettazioniDaLavorare(sotto.id), isEmpty);
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 2));
   });

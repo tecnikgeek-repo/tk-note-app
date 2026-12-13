@@ -137,7 +137,7 @@ List<(Nota, Scheda)> lavoriSulMezzo(Cartella c, List<Campo> mezzo) {
   String norma(String v) => v.toLowerCase().replaceAll(RegExp(r'[\s.\-]'), '');
   return [
     for (final n in archivio.tutteNote)
-      if (n.cartella == c.id && n.scheda && n.cestinata == 0)
+      if (radiceCliente(n.cartella) == c.id && n.scheda && n.cestinata == 0)
         if (Scheda.daTesto(n.testo) case final s when s.campi.any((x) => norma(x.valore) == k)) (n, s),
   ]..sort((a, b) => b.$2.data.compareTo(a.$2.data));
 }
@@ -159,6 +159,21 @@ String prossimoNumero() {
   return '${alto + 1}';
 }
 
+/// Il cliente di una cartella: lei stessa o la prima cartella cliente sopra di lei (le sottocartelle del cliente,
+/// es. «Manutenzione veicolo», valgono come la sua cartella: accettazione, vetture, intestazione dei PDF).
+Cartella? clienteDi(int? id) {
+  var c = archivio.cartella(id);
+  for (var i = 0; c != null && i < 50; i++) {
+    if (c.cliente) return c;
+    c = archivio.cartella(c.padre);
+  }
+  return null;
+}
+
+/// La cartella del cliente di una cartella (o lei stessa se non è di un cliente): schede e accettazioni di tutte le
+/// sottocartelle del cliente stanno insieme.
+int? radiceCliente(int? id) => clienteDi(id)?.id ?? id;
+
 /// L'accettazione con quel numero (fuori dal cestino), se c'è.
 (Nota, Scheda)? accettazioneNumero(String numero) => numero.trim().isEmpty
     ? null
@@ -167,7 +182,9 @@ String prossimoNumero() {
 /// Le schede dei lavori (non accettazioni) di una cartella con quel numero.
 Nota? schedaLavoriNumero(int? cartella, String numero) => numero.trim().isEmpty
     ? null
-    : archivio.tutteNote.where((n) => n.scheda && n.cestinata == 0 && n.cartella == cartella).where((n) {
+    : archivio.tutteNote
+        .where((n) => n.scheda && n.cestinata == 0 && radiceCliente(n.cartella) == radiceCliente(cartella))
+        .where((n) {
         final s = Scheda.daTesto(n.testo);
         return !s.accettazione && s.numero.trim() == numero.trim();
       }).firstOrNull;
@@ -175,12 +192,16 @@ Nota? schedaLavoriNumero(int? cartella, String numero) => numero.trim().isEmpty
 /// Le accettazioni di un cliente che non hanno ancora la loro scheda dei lavori, dalla più recente.
 List<(Nota, Scheda)> accettazioniDaLavorare(int cartella) => [
   for (final x in accettazioni())
-    if (x.$1.cartella == cartella && x.$1.cestinata == 0 && schedaLavoriNumero(cartella, x.$2.numero) == null) x,
+    if (radiceCliente(x.$1.cartella) == radiceCliente(cartella) &&
+        x.$1.cestinata == 0 &&
+        schedaLavoriNumero(cartella, x.$2.numero) == null)
+      x,
 ]..sort((a, b) => b.$2.data.compareTo(a.$2.data));
 
 /// La scheda dei lavori dall'accettazione: stesso numero, stessi dati della vettura, i lavori richiesti come righe.
-/// Se c'è già, si apre quella.
-Future<void> schedaDaAccettazione(BuildContext context, Nota acc) async {
+/// Se c'è già, si apre quella. [dove] = la cartella in cui nasce (es. la sottocartella aperta), altrimenti quella
+/// dell'accettazione.
+Future<void> schedaDaAccettazione(BuildContext context, Nota acc, {int? dove}) async {
   final a = Scheda.daTesto(acc.testo);
   var n = schedaLavoriNumero(acc.cartella, a.numero);
   if (n == null) {
@@ -216,7 +237,7 @@ Future<void> schedaDaAccettazione(BuildContext context, Nota acc) async {
     }
     if (righe.isNotEmpty) s.righe = righe;
     if (a.note.trim().isNotEmpty) s.note = 'Problema riferito dal cliente: ${a.note.trim()}';
-    n = Nota(scheda: true, testo: s.testo, cartella: acc.cartella, colore: acc.colore);
+    n = Nota(scheda: true, testo: s.testo, cartella: dove ?? acc.cartella, colore: acc.colore);
     await archivio.salvaNota(n);
   }
   if (context.mounted) await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SchermataNota(n!)));
@@ -235,7 +256,7 @@ String get titoloMezzi => switch (titoloMezzo) {
     };
 
 /// Una scheda dei lavori nuova per una vettura dell'archivio: i suoi dati già scritti, i km vuoti (sono di oggi).
-Future<void> schedaDaMezzo(BuildContext context, Cartella c, List<Campo> mezzo, Modello m) async {
+Future<void> schedaDaMezzo(BuildContext context, Cartella c, List<Campo> mezzo, Modello m, {int? dove}) async {
   final s = Scheda.daModello(m);
   String chiave(String x) => x.toLowerCase().trim();
   for (final k in s.campi) {
@@ -245,7 +266,7 @@ Future<void> schedaDaMezzo(BuildContext context, Cartella c, List<Campo> mezzo, 
   for (final x in mezzo.where((x) => x.valore.trim().isNotEmpty && !datoDellaVisita(x.nome))) {
     if (!s.campi.any((k) => chiave(k.nome) == chiave(x.nome))) s.campi.add(Campo(x.nome, x.valore));
   }
-  final n = Nota(scheda: true, testo: s.testo, cartella: c.id, colore: impostazioni.coloreNuove);
+  final n = Nota(scheda: true, testo: s.testo, cartella: dove ?? c.id, colore: impostazioni.coloreNuove);
   await archivio.salvaNota(n);
   if (context.mounted) await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SchermataNota(n)));
 }
@@ -454,10 +475,13 @@ class LavoriDelMezzo extends StatelessWidget {
 }
 
 class SchermataAccettazione extends StatefulWidget {
-  const SchermataAccettazione({super.key, this.cartella});
+  const SchermataAccettazione({super.key, this.cartella, this.dove});
 
   /// Il cliente già scelto (accettazione aperta dalla sua cartella).
   final Cartella? cartella;
+
+  /// La cartella aperta da cui nasce (es. una sottocartella del cliente): l'accettazione e il suo PDF si salvano lì.
+  final int? dove;
 
   @override
   State<SchermataAccettazione> createState() => _SchermataAccettazioneState();
@@ -540,7 +564,7 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
     if (x == null || x.$1.id == _caricata) return;
     _caricata = x.$1.id;
     final (n, s) = x;
-    final c = archivio.cartella(n.cartella);
+    final c = clienteDi(n.cartella) ?? archivio.cartella(n.cartella);
     if (c != null) _riempi(c);
     final k = chiaveMezzo(s.campi);
     final i = k.isEmpty ? -1 : _mezzi.indexWhere((m) => chiaveMezzo(m) == k);
@@ -629,10 +653,13 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
       // il problema che racconta il cliente: nelle note della scheda (nell'accettazione si chiamano così)
       s.note = _problema.text.trim();
       // stesso numero = la stessa accettazione corretta: si sovrascrive, con il suo PDF
-      final n = gia?.$1 ?? Nota(scheda: true, testo: '', cartella: c.id, colore: impostazioni.coloreNuove);
+      // dove: la cartella aperta (anche una sottocartella del cliente, es. «Manutenzione veicolo»), altrimenti la sua;
+      // una correzione resta dov'era, se è dello stesso cliente
+      final dove = widget.dove != null && radiceCliente(widget.dove) == c.id ? widget.dove! : c.id;
+      final n = gia?.$1 ?? Nota(scheda: true, testo: '', cartella: dove, colore: impostazioni.coloreNuove);
       n
         ..testo = s.testo
-        ..cartella = c.id;
+        ..cartella = gia != null && radiceCliente(gia.$1.cartella) == c.id ? gia.$1.cartella : dove;
       await archivio.salvaNota(n);
       await salvaPdfScheda(n, s);
       if (!mounted) return;
@@ -683,7 +710,7 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
                           helperText: switch (accettazioneNumero(_numero.text)) {
                             (final n, _) =>
                               'C\'è già l\'accettazione n. ${_numero.text.trim()}'
-                                  '${archivio.cartella(n.cartella)?.nome.replaceFirst(RegExp(r'^'), ' di ') ?? ''}: salvando la correggi '
+                                  '${(clienteDi(n.cartella) ?? archivio.cartella(n.cartella))?.nome.replaceFirst(RegExp(r'^'), ' di ') ?? ''}: salvando la correggi '
                                   '(si sovrascrive, PDF compreso).',
                             null =>
                               'Una nuova ha il numero dopo l\'ultimo. Lo stesso numero di una già fatta la corregge.',

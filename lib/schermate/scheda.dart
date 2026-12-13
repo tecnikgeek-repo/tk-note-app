@@ -13,7 +13,7 @@ import '../dati/conto.dart';
 import '../dati/modelli.dart';
 import '../dati/scheda.dart';
 import '../tema.dart';
-import 'accettazione.dart' show schedaDaAccettazione, schedaLavoriNumero;
+import 'accettazione.dart' show clienteDi, schedaDaAccettazione, schedaLavoriNumero;
 import 'comuni.dart';
 import 'conto.dart';
 import 'scegli_giorno.dart';
@@ -171,17 +171,19 @@ String nomeFileScheda(Scheda s) {
   return '${pezzi.join(' ').replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim()}.pdf';
 }
 
-/// Salva il PDF della scheda nella cartella del cliente: se c'è già (stesso nome) si sovrascrive. True = aggiornato.
+/// Salva il PDF della scheda nella sua cartella (anche una sottocartella del cliente), intestato al cliente: se c'è già
+/// (stesso nome) si sovrascrive. True = aggiornato.
 Future<bool> salvaPdfScheda(Nota n, Scheda s) async {
-  final c = archivio.cartella(n.cartella);
-  if (c == null) return false;
+  final dove = archivio.cartella(n.cartella);
+  if (dove == null) return false;
+  final c = clienteDi(n.cartella) ?? dove;
   final pdf = await pdfDaScheda(s, cliente: c.nome, contatti: [c.telefono, c.email, c.indirizzo]);
   final nome = nomeFileScheda(s);
-  final uguale = archivio.documentiIn(c.id).where((d) => d.nome.toLowerCase() == nome.toLowerCase()).firstOrNull;
+  final uguale = archivio.documentiIn(dove.id).where((d) => d.nome.toLowerCase() == nome.toLowerCase()).firstOrNull;
   if (uguale != null) {
     await archivio.sostituisciDocumento(uguale, Stream.value(pdf));
   } else {
-    await archivio.aggiungiDocumento(c.id, nome, Stream.value(pdf));
+    await archivio.aggiungiDocumento(dove.id, nome, Stream.value(pdf));
   }
   return uguale != null;
 }
@@ -279,10 +281,13 @@ class _PannelloSchedaState extends State<PannelloScheda> {
     WidgetsBinding.instance.addPostFrameCallback((_) => r.chiudi());
   }
 
-  String get _cliente => archivio.cartella(widget.nota.cartella)?.nome ?? '';
+  // il cliente anche dalle sue sottocartelle (es. «Manutenzione veicolo»)
+  Cartella? get _cartellaCliente => clienteDi(widget.nota.cartella) ?? archivio.cartella(widget.nota.cartella);
+
+  String get _cliente => _cartellaCliente?.nome ?? '';
 
   List<String> get _contatti {
-    final c = archivio.cartella(widget.nota.cartella);
+    final c = _cartellaCliente;
     return c == null ? const [] : [c.telefono, c.email, c.indirizzo];
   }
 
