@@ -170,6 +170,88 @@ Cartella? clienteDi(int? id) {
   return null;
 }
 
+/// I clienti per nome, telefono o dati della vettura (targa, modello); senza testo tutti, in ordine alfabetico.
+List<Cartella> cercaClienti([String testo = '']) {
+  String stretto(String x) => x.toLowerCase().replaceAll(RegExp(r'\s+'), '');
+  final t = testo.toLowerCase().trim().replaceAll(RegExp(r'\s+'), ' '), k = stretto(testo);
+  return [
+    for (final c in archivio.tutteCartelle)
+      if (c.cliente && c.cestinata == 0 && !archivio.cartellaNascosta(c.id))
+        if (t.isEmpty ||
+            c.nome.toLowerCase().contains(t) ||
+            stretto(c.telefono).contains(k) ||
+            leggiMezzi(c.campi).any((m) => m.any((x) => stretto(x.valore).contains(k))))
+          c,
+  ]..sort((a, b) => a.nome.toLowerCase().compareTo(b.nome.toLowerCase()));
+}
+
+/// Elenco dei clienti con la ricerca (nome, telefono, targa), per partire dalla prima pagina.
+class SchermataScegliCliente extends StatefulWidget {
+  const SchermataScegliCliente(this.titolo, {super.key});
+
+  final String titolo;
+
+  @override
+  State<SchermataScegliCliente> createState() => _SchermataScegliClienteState();
+}
+
+class _SchermataScegliClienteState extends State<SchermataScegliCliente> {
+  String _testo = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final l = cercaClienti(_testo);
+    final vettura = titoloMezzo == 'Vettura';
+    return Scaffold(
+      body: Column(children: [
+        TestataSemplice(titolo: widget.titolo, indietro: () => Navigator.maybePop(context)),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 16, 14, 10),
+          child: TextField(
+            onChanged: (v) => setState(() => _testo = v),
+            decoration: InputDecoration(
+              labelText: 'Di quale cliente?',
+              hintText: vettura ? 'Nome, telefono o targa' : 'Nome o telefono',
+              prefixIcon: const Icon(Icons.search_rounded),
+            ),
+          ),
+        ),
+        Expanded(
+          child: l.isEmpty
+              ? const StatoVuoto(Icons.person_search_rounded, 'Nessun cliente trovato', 'Se è nuovo, parti da «Accettazione»')
+              : ListView.separated(
+                  padding: EdgeInsets.fromLTRB(14, 4, 14, 24 + MediaQuery.of(context).padding.bottom),
+                  itemCount: l.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (context, i) {
+                    final c = l[i];
+                    final mezzi = leggiMezzi(c.campi).map(nomeMezzo).join(', ');
+                    return CardTk(
+                      onTap: () => Navigator.pop(context, c),
+                      child: Row(children: [
+                        const Icon(Icons.person_rounded, color: accento),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(c.nome, style: const TextStyle(color: navy, fontSize: 15, fontWeight: FontWeight.w800)),
+                            if (mezzi.isNotEmpty || c.telefono.isNotEmpty)
+                              Text(mezzi.isNotEmpty ? mezzi : c.telefono,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(color: grigio500, fontSize: 12.5)),
+                          ]),
+                        ),
+                        const Icon(Icons.chevron_right_rounded, color: grigio500),
+                      ]),
+                    );
+                  },
+                ),
+        ),
+      ]),
+    );
+  }
+}
+
 /// La cartella del cliente di una cartella (o lei stessa se non è di un cliente): schede e accettazioni di tutte le
 /// sottocartelle del cliente stanno insieme.
 int? radiceCliente(int? id) => clienteDi(id)?.id ?? id;

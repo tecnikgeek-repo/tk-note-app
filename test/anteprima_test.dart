@@ -163,6 +163,7 @@ void main() {
     });
     await _scatta(t, const SchermataAccettazione(), '15-accettazione');
     await _scatta(t, SchermataAccettazione(cartella: cliente), '16-accettazione-cliente');
+    await _scatta(t, const SchermataScegliCliente('Manutenzione auto'), '16b-scegli-cliente');
     await _scatta(t, const SchermataAttivita(), '17-attivita');
     await _scatta(t, SchermataMezzi(cliente.id), '21-vetture');
     await _scatta(t, SchermataMezzo(cliente.id, 0), '22-vettura');
@@ -302,6 +303,32 @@ void main() {
         .single;
     expect(daMezzo.campi.firstWhere((x) => x.nome == 'Targa').valore, 'ZZ999ZZ');
     expect(daMezzo.campi.firstWhere((x) => x.nome == 'Km').valore, '');
+
+    // dalla prima pagina dritti alla manutenzione: il cliente (cercato per targa), poi la sua vettura
+    expect(cercaClienti('zz 999').map((x) => x.id), [c.id]);
+    expect(cercaClienti('nessuno così'), isEmpty);
+    final primaDiretta = {for (final x in archivio.tutteNote) x.id};
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(MaterialApp(home: Builder(builder: (c) {
+      ctx = c;
+      return const Scaffold();
+    })));
+    unawaited(aggiungi(ctx, null));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Manutenzione auto di un cliente (scegli la vettura)'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'zz999');
+    await t.pumpAndSettle();
+    await t.tap(find.text(c.nome));
+    await t.pumpAndSettle();
+    await t.runAsync(() async {
+      await t.tap(find.textContaining('Vettura: ZZ999ZZ'));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
+    await t.pump(const Duration(milliseconds: 500));
+    final diretta = archivio.tutteNote.where((x) => !primaDiretta.contains(x.id)).single;
+    expect(diretta.cartella, c.id);
+    expect(Scheda.daTesto(diretta.testo).campi.firstWhere((x) => x.nome == 'Targa').valore, 'ZZ999ZZ');
 
     // da una sottocartella del cliente («Manutenzione veicolo») si fa tutto come dalla sua cartella:
     // accettazione col cliente e la sua vettura, PDF intestato a lui ma salvato nella sottocartella

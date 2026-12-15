@@ -29,12 +29,19 @@ Future<void> aggiungi(BuildContext context, int? cartella) async {
         Icons.assignment_turned_in_rounded,
         cartella == null ? 'Accettazione (arriva un cliente)' : 'Accettazione (scheda con i dati di oggi)',
       ),
+    // dritti alla scheda dei lavori, senza passare dalla cartella del cliente
+    if (cartella == null)
+      (
+        'schedaCliente',
+        iconaSettore(modelloScelto?.icona ?? 'lavoro'),
+        '${modelloScelto?.nomeScheda ?? 'Scheda lavori'} di un cliente${titoloMezzo == 'Vettura' ? ' (scegli la vettura)' : ''}',
+      ),
     ('nota', Icons.sticky_note_2_rounded, 'Nota'),
     ('lista', Icons.checklist_rounded, 'Lista'),
     (
       'scheda',
-      iconaSettore(modelloScelto?.icona ?? 'lavoro'),
-      '${modelloScelto?.nomeScheda ?? 'Scheda lavori'} (righe, totale, PDF)',
+      cartella == null ? Icons.handyman_rounded : iconaSettore(modelloScelto?.icona ?? 'lavoro'),
+      '${modelloScelto?.nomeScheda ?? 'Scheda lavori'} ${cartella == null ? 'senza cliente' : '(righe, totale, PDF)'}',
     ),
     ('conto', Icons.receipt_long_rounded, 'Conto da incassare (fattura e pagamenti)'),
     if (cartella == null) ('cliente', Icons.person_add_rounded, 'Cliente (la sua cartella)'),
@@ -57,31 +64,13 @@ Future<void> aggiungi(BuildContext context, int? cartella) async {
     case 'lista':
       await nuovaNota(context, lista: true, cartella: cartella);
     case 'scheda':
-      // dal cliente: si può partire da una sua accettazione (stesso numero, stessa vettura, lavori richiesti)
-      // o da una vettura del suo archivio (i suoi dati già scritti, i km da scrivere)
-      final da = cartella == null ? const <(Nota, Scheda)>[] : accettazioniDaLavorare(cartella);
-      final mezzi = cliente != null ? leggiMezzi(cliente.campi) : const <List<Campo>>[];
-      if (da.isNotEmpty || mezzi.isNotEmpty) {
-        final k = await scegli<String>(context, 'Scheda dei lavori', [
-          for (final (i, (_, a)) in da.indexed)
-            ('a$i', Icons.assignment_turned_in_rounded,
-                ['Dall\'accettazione n. ${a.numero}', a.oggetto, giornoScritto(a.data)].where((x) => x.trim().isNotEmpty).join(' · ')),
-          for (final (i, m) in mezzi.indexed) ('m$i', Icons.directions_car_rounded, '$titoloMezzo: ${nomeMezzo(m)}'),
-          ('vuota', Icons.note_add_rounded, 'Scheda vuota'),
-        ]);
-        if (k == null || !context.mounted) return;
-        if (k.startsWith('a')) {
-          await schedaDaAccettazione(context, da[int.parse(k.substring(1))].$1, dove: cartella);
-          return;
-        }
-        if (k.startsWith('m')) {
-          final m = await modelloPerNuova(context);
-          if (m != null && context.mounted) await schedaDaMezzo(context, cliente!, mezzi[int.parse(k.substring(1))], m, dove: cartella);
-          return;
-        }
-      }
+      await nuovaSchedaIn(context, cartella);
+    case 'schedaCliente':
       final m = await modelloPerNuova(context);
-      if (m != null && context.mounted) await nuovaNota(context, lista: false, scheda: m, cartella: cartella);
+      if (m == null || !context.mounted) return;
+      final c = await Navigator.of(context)
+          .push(MaterialPageRoute<Cartella>(builder: (_) => SchermataScegliCliente(m.nomeScheda)));
+      if (c != null && context.mounted) await nuovaSchedaIn(context, c.id);
     case 'conto':
       await nuovaNota(context, lista: false, conto: true, cartella: cartella);
     case 'cliente':
@@ -101,6 +90,36 @@ Future<void> aggiungi(BuildContext context, int? cartella) async {
     case 'file':
       await aggiungiDocumenti(context, cartella!);
   }
+}
+
+/// Una scheda dei lavori nuova in una cartella (null = nessuna).
+Future<void> nuovaSchedaIn(BuildContext context, int? cartella) async {
+  final cliente = clienteDi(cartella);
+  // dal cliente: si può partire da una sua accettazione (stesso numero, stessa vettura, lavori richiesti)
+  // o da una vettura del suo archivio (i suoi dati già scritti, i km da scrivere)
+  final da = cartella == null ? const <(Nota, Scheda)>[] : accettazioniDaLavorare(cartella);
+  final mezzi = cliente != null ? leggiMezzi(cliente.campi) : const <List<Campo>>[];
+  if (da.isNotEmpty || mezzi.isNotEmpty) {
+    final k = await scegli<String>(context, 'Scheda dei lavori', [
+      for (final (i, (_, a)) in da.indexed)
+        ('a$i', Icons.assignment_turned_in_rounded,
+            ['Dall\'accettazione n. ${a.numero}', a.oggetto, giornoScritto(a.data)].where((x) => x.trim().isNotEmpty).join(' · ')),
+      for (final (i, m) in mezzi.indexed) ('m$i', Icons.directions_car_rounded, '$titoloMezzo: ${nomeMezzo(m)}'),
+      ('vuota', Icons.note_add_rounded, 'Scheda vuota'),
+    ]);
+    if (k == null || !context.mounted) return;
+    if (k.startsWith('a')) {
+      await schedaDaAccettazione(context, da[int.parse(k.substring(1))].$1, dove: cartella);
+      return;
+    }
+    if (k.startsWith('m')) {
+      final m = await modelloPerNuova(context);
+      if (m != null && context.mounted) await schedaDaMezzo(context, cliente!, mezzi[int.parse(k.substring(1))], m, dove: cartella);
+      return;
+    }
+  }
+  final m = await modelloPerNuova(context);
+  if (m != null && context.mounted) await nuovaNota(context, lista: false, scheda: m, cartella: cartella);
 }
 
 /// L'intestazione completa del cliente, pronta da mandare (con il link alla posizione sulla mappa).
