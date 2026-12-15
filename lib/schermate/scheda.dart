@@ -13,7 +13,7 @@ import '../dati/conto.dart';
 import '../dati/modelli.dart';
 import '../dati/scheda.dart';
 import '../tema.dart';
-import 'accettazione.dart' show clienteDi, schedaDaAccettazione, schedaLavoriNumero;
+import 'accettazione.dart' show LavoriDelMezzo, clienteDi, lavoriPrecedenti, schedaDaAccettazione, schedaLavoriNumero;
 import 'comuni.dart';
 import 'conto.dart';
 import 'scegli_giorno.dart';
@@ -484,7 +484,7 @@ class _PannelloSchedaState extends State<PannelloScheda> {
                   textInputAction: TextInputAction.next,
                   onChanged: (t) {
                     c.valore = t;
-                    widget.cambiato();
+                    _cambiato(); // con un'altra targa cambiano anche i lavori già fatti
                   },
                   decoration: InputDecoration(labelText: c.nome),
                 ),
@@ -492,6 +492,11 @@ class _PannelloSchedaState extends State<PannelloScheda> {
             ],
           ),
         ),
+        // i lavori già fatti sulla stessa vettura: si vedono mentre si scrive la manutenzione
+        if (lavoriPrecedenti(widget.nota, s) case final l when l.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          CardTk(child: LavoriDelMezzo.elenco(l)),
+        ],
         const SizedBox(height: 18),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),

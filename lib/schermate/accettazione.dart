@@ -513,45 +513,108 @@ class _SchermataMezzoState extends State<SchermataMezzo> {
   }
 }
 
-/// «Lavori fatti su questa vettura»: le schede di prima, toccandone una si apre.
-class LavoriDelMezzo extends StatelessWidget {
-  const LavoriDelMezzo(this.cliente, this.mezzo, {super.key});
+/// I lavori già fatti sulla vettura di una scheda aperta, senza lei stessa e senza la sua accettazione (o la sua
+/// scheda dei lavori): hanno lo stesso numero.
+List<(Nota, Scheda)> lavoriPrecedenti(Nota nota, Scheda s) {
+  final c = clienteDi(nota.cartella);
+  if (c == null) return const [];
+  final numero = s.numero.trim();
+  return [
+    for (final (n, x) in lavoriSulMezzo(c, s.campi))
+      if (!identical(n, nota) &&
+          (nota.id == 0 || n.id != nota.id) &&
+          !(numero.isNotEmpty && x.numero.trim() == numero && x.accettazione != s.accettazione))
+        (n, x),
+  ];
+}
 
-  final Cartella cliente;
-  final List<Campo> mezzo;
+/// «Lavori già fatti» su questa vettura: i tre più recenti sempre in vista, gli altri con «Mostra tutti»; toccandone
+/// uno si apre.
+class LavoriDelMezzo extends StatelessWidget {
+  LavoriDelMezzo(Cartella cliente, List<Campo> mezzo, {super.key}) : lavori = lavoriSulMezzo(cliente, mezzo);
+
+  const LavoriDelMezzo.elenco(this.lavori, {super.key});
+
+  final List<(Nota, Scheda)> lavori;
+
+  @override
+  Widget build(BuildContext context) => lavori.isEmpty ? const SizedBox.shrink() : _ElencoLavori(lavori);
+}
+
+class _ElencoLavori extends StatefulWidget {
+  const _ElencoLavori(this.lavori);
+
+  final List<(Nota, Scheda)> lavori;
+
+  @override
+  State<_ElencoLavori> createState() => _ElencoLavoriState();
+}
+
+class _ElencoLavoriState extends State<_ElencoLavori> {
+  bool _tutti = false;
 
   @override
   Widget build(BuildContext context) {
-    final l = lavoriSulMezzo(cliente, mezzo);
-    if (l.isEmpty) return const SizedBox.shrink();
-    return Theme(
-      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-      child: ExpansionTile(
-        tilePadding: EdgeInsets.zero,
-        leading: const Icon(Icons.history_rounded, color: accento),
-        title: Text(
-          'Lavori già fatti (${l.length})',
-          style: const TextStyle(color: navy, fontWeight: FontWeight.w800, fontSize: 14.5),
-        ),
-        children: [
-          for (final (n, s) in l)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              title: Text('${giornoScritto(s.data)} · ${s.nome}', style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text(
-                s.righe
-                    .where((r) => !r.vuota)
-                    .map((r) => r.testi.where((t) => t.trim().isNotEmpty).join(' '))
-                    .join(', '),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+    final l = widget.lavori;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            const Icon(Icons.history_rounded, color: accento, size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Lavori già fatti (${l.length})',
+                style: const TextStyle(color: navy, fontWeight: FontWeight.w800, fontSize: 14.5),
               ),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SchermataNota(n))),
             ),
-        ],
-      ),
+          ],
+        ),
+        for (final (n, s) in _tutti ? l : l.take(3))
+          InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SchermataNota(n))),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${giornoScritto(s.data)} · ${s.titolo}',
+                          style: const TextStyle(color: navy, fontSize: 13.5, fontWeight: FontWeight.w700),
+                        ),
+                        if (s.righe.any((r) => !r.vuota))
+                          Text(
+                            s.righe
+                                .where((r) => !r.vuota)
+                                .map((r) => r.testi.where((t) => t.trim().isNotEmpty).join(' '))
+                                .join(', '),
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: grigio500, fontSize: 13),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right_rounded, color: grigio500),
+                ],
+              ),
+            ),
+          ),
+        if (l.length > 3)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: () => setState(() => _tutti = !_tutti),
+              child: Text(_tutti ? 'Mostra meno' : 'Mostra tutti (${l.length})'),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -900,8 +963,9 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
                           style: TextStyle(color: grigio500, fontSize: 12),
                         ),
                       ],
-                      EditorCampi(_campi, key: ValueKey(_versione)),
+                      // subito sotto la vettura scelta: in fondo ai dati non si vedeva
                       if (_scelto != null && _cliente != null) LavoriDelMezzo(_cliente!, _mezzi[_scelto!]),
+                      EditorCampi(_campi, key: ValueKey(_versione)),
                     ],
                   ),
                 ),

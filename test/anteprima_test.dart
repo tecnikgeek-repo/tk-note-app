@@ -164,6 +164,14 @@ void main() {
     await _scatta(t, const SchermataAccettazione(), '15-accettazione');
     await _scatta(t, SchermataAccettazione(cartella: cliente), '16-accettazione-cliente');
     await _scatta(t, const SchermataScegliCliente('Manutenzione auto'), '16b-scegli-cliente');
+    // una manutenzione nuova sulla Panda: i lavori già fatti si vedono mentre si scrive
+    final nuovaPanda = Scheda.daModello(modelliPronti.firstWhere((m) => m.id == 'auto'))
+      ..campi = [Campo('Targa', 'AB 123 CD'), Campo('Modello', 'Fiat Panda'), Campo('Km')];
+    await _scatta(t, SchermataNota(Nota(scheda: true, testo: nuovaPanda.testo, cartella: cliente.id)), '16c-manutenzione-storia',
+        prima: () async {
+      expect(find.text('Lavori già fatti (1)'), findsOneWidget);
+      expect(find.textContaining('Cambio olio e filtri'), findsOneWidget);
+    });
     await _scatta(t, const SchermataAttivita(), '17-attivita');
     await _scatta(t, SchermataMezzi(cliente.id), '21-vetture');
     await _scatta(t, SchermataMezzo(cliente.id, 0), '22-vettura');
@@ -202,7 +210,7 @@ void main() {
   });
 
   testWidgets('accettazione: crea il cliente con i suoi dati e la scheda nella sua cartella', (t) async {
-    t.view.physicalSize = const Size(390, 1400);
+    t.view.physicalSize = const Size(390, 2400);
     t.view.devicePixelRatio = 1;
     await t.runAsync(() => impostazioni.impostaSettore('auto'));
     await t.pumpWidget(MaterialApp(home: const SchermataAccettazione()));
@@ -329,6 +337,13 @@ void main() {
     final diretta = archivio.tutteNote.where((x) => !primaDiretta.contains(x.id)).single;
     expect(diretta.cartella, c.id);
     expect(Scheda.daTesto(diretta.testo).campi.firstWhere((x) => x.nome == 'Targa').valore, 'ZZ999ZZ');
+    final precedenti = lavoriPrecedenti(diretta, Scheda.daTesto(diretta.testo));
+    expect(precedenti, isNotEmpty, reason: 'nella manutenzione diretta si vedono i lavori già fatti');
+    expect(precedenti.any((x) => x.$1.id == diretta.id), isFalse, reason: 'senza lei stessa');
+    for (var i = 0; i < 5; i++) {
+      await t.pump(const Duration(milliseconds: 300)); // la pagina finisce di aprirsi
+    }
+    expect(find.text('Lavori già fatti (${precedenti.length})'), findsOneWidget);
 
     // da una sottocartella del cliente («Manutenzione veicolo») si fa tutto come dalla sua cartella:
     // accettazione col cliente e la sua vettura, PDF intestato a lui ma salvato nella sottocartella
