@@ -219,7 +219,7 @@ class RigaNota extends StatelessWidget {
   }
 }
 
-/// «Resta da avere 500,00 €» oppure «Saldato», sotto il titolo di un conto.
+/// «Resta da avere 500,00 € · scade il 12/12» oppure «Saldato», sotto il titolo di un conto.
 class RestoConto extends StatelessWidget {
   const RestoConto(this.n, {super.key});
   final Nota n;
@@ -228,7 +228,9 @@ class RestoConto extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Conto.daTesto(n.testo);
     if (c.importo == 0) return const SizedBox.shrink();
-    return Text(c.saldato ? 'Saldato' : 'Resta da avere ${euro(c.resta)}',
+    final prossima = c.aperte.firstOrNull;
+    final quando = prossima == null ? '' : ' · ${scadenzaBreve(prossima.giorno)}';
+    return Text(c.saldato ? 'Saldato' : 'Resta da avere ${euro(c.resta)}$quando',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(color: c.saldato ? verde : accentoScuro, fontSize: 13, fontWeight: FontWeight.w800));

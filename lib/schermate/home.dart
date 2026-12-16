@@ -236,10 +236,14 @@ class _SchermataHomeState extends State<SchermataHome> with WidgetsBindingObserv
     // gli appuntamenti di oggi in evidenza, ripetuti compresi, in ordine d'orario
     final ora = DateTime.now();
     int minuti(Nota n) {
+      if (!cadeIl(n, ora)) return -1; // la scadenza di una rata non ha un orario: in cima
       final d = DateTime.fromMillisecondsSinceEpoch(n.promemoria);
       return d.hour * 60 + d.minute;
     }
-    final oggi = [...tutte, ...archivio.archiviate].where((n) => cadeIl(n, ora)).toList()
+    final oggi = [
+      ...tutte.where((n) => cadeIl(n, ora) || scadeIl(n, ora)),
+      ...archivio.archiviate.where((n) => cadeIl(n, ora)),
+    ]
       ..sort((a, b) => minuti(a).compareTo(minuti(b)));
     if (_soloOggi && oggi.isNotEmpty) {
       return [
@@ -355,9 +359,26 @@ class _SchermataHomeState extends State<SchermataHome> with WidgetsBindingObserv
 
   List<Widget> _calendario() {
     final note = archivio.note.where((n) => n.promemoria > 0).toList();
+    // le rate da incassare, giorno per giorno: si leggono una volta sola per tutto il mese
+    final rate = [
+      for (final n in archivio.note)
+        for (final r in rateAperte(n)) (n, r.giorno)
+    ];
+    List<Nota> scadono(DateTime g) => {for (final (n, d) in rate) if (isSameDay(d, g)) n}.toList();
+    final conScadenza = scadono(_giorno);
     final oggi = note.where((n) => cadeIl(n, _giorno)).toList()
       ..sort((a, b) => ora(DateTime.fromMillisecondsSinceEpoch(a.promemoria))
           .compareTo(ora(DateTime.fromMillisecondsSinceEpoch(b.promemoria))));
+    Widget riga(String quando, Nota n) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(
+            width: 52,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 19),
+              child: Text(quando, style: const TextStyle(color: accentoScuro, fontWeight: FontWeight.w800)),
+            ),
+          ),
+          Expanded(child: RigaNota(n)),
+        ]);
     return [
       CardTk(
         padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
@@ -382,7 +403,7 @@ class _SchermataHomeState extends State<SchermataHome> with WidgetsBindingObserv
             _mese = f;
           }),
           onPageChanged: (f) => _mese = f,
-          eventLoader: (d) => note.where((n) => cadeIl(n, d)).toList(),
+          eventLoader: (d) => [...note.where((n) => cadeIl(n, d)), ...scadono(d)],
           // come CalendarioTk dei programmi per computer
           headerStyle: HeaderStyle(
               titleCentered: true,
@@ -427,21 +448,12 @@ class _SchermataHomeState extends State<SchermataHome> with WidgetsBindingObserv
           ),
         ),
       const SizedBox(height: 16),
-      if (oggi.isEmpty)
+      if (oggi.isEmpty && conScadenza.isEmpty)
         const StatoVuoto(Icons.event_available_rounded, 'Nessun promemoria', 'Tocca + per aggiungerne uno a questo giorno')
-      else
-        for (final n in oggi)
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(
-              width: 52,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 19),
-                child: Text(ora(DateTime.fromMillisecondsSinceEpoch(n.promemoria)),
-                    style: const TextStyle(color: accentoScuro, fontWeight: FontWeight.w800)),
-              ),
-            ),
-            Expanded(child: RigaNota(n)),
-          ]),
+      else ...[
+        for (final n in conScadenza) riga('Scade', n),
+        for (final n in oggi) riga(ora(DateTime.fromMillisecondsSinceEpoch(n.promemoria)), n),
+      ],
     ];
   }
 

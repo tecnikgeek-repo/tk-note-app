@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import 'conto.dart';
 import 'modelli.dart';
 
 /// Prossima volta dopo [da] (null = una volta sola e già passata). I mesi corti usano l'ultimo giorno.
@@ -42,17 +43,45 @@ bool cadeIl(Nota n, DateTime g) {
   return x != null && x.year == g.year && x.month == g.month && x.day == g.day;
 }
 
+/// Le rate ancora da incassare di un conto (nessuna per le altre note e per i conti segnati come fatti).
+List<Rata> rateAperte(Nota n) => n.conto && !n.fatta ? Conto.daTesto(n.testo).aperte : const [];
+
+/// Vero se nel giorno [g] scade una rata ancora da incassare.
+bool scadeIl(Nota n, DateTime g) =>
+    rateAperte(n).any((r) => r.giorno.year == g.year && r.giorno.month == g.month && r.giorno.day == g.day);
+
+/// Le rate avvisano alle 9: qualche giorno prima e il giorno stesso.
+const oraScadenza = 9, giorniPrimaScadenza = 3;
+
+/// Gli avvisi delle rate dopo [da]: quando e cosa dire.
+List<(DateTime, String)> avvisiRate(Nota n, DateTime da) => [
+      for (final r in rateAperte(n))
+        for (final prima in const [giorniPrimaScadenza, 0])
+          if (DateTime(r.giorno.year, r.giorno.month, r.giorno.day - prima, oraScadenza) case final q when q.isAfter(da))
+            (
+              q,
+              n.protetta
+                  ? 'Scadenza di un pagamento'
+                  : '${prima == 0 ? 'Scade oggi' : 'Scade fra $prima giorni, il ${giornoScritto(r.giorno)}'}: '
+                      '${euro(r.centesimi)} da incassare'
+            )
+    ];
+
 /// Le prossime notifiche da programmare, in ordine (iPhone ne tiene al massimo 64).
-List<(Nota, DateTime)> programmaNotifiche(List<Nota> note, DateTime ora, {int massimo = 60}) {
-  final out = <(Nota, DateTime)>[];
+/// Il testo c'è solo per le rate: null = quello della nota.
+List<(Nota, DateTime, String?)> programmaNotifiche(List<Nota> note, DateTime ora, {int massimo = 60}) {
+  final out = <(Nota, DateTime, String?)>[];
   for (final n in note) {
+    for (final (q, testo) in avvisiRate(n, ora)) {
+      out.add((n, q, testo));
+    }
     if (n.promemoria == 0 || n.fatta) continue;
     // chi si ripete prende le prossime 12 volte, così suona anche se l'app non viene aperta per un po'
     var da = ora;
     for (var i = 0; i < (n.ripeti == Ripeti.mai ? 1 : 12); i++) {
       final d = prossima(DateTime.fromMillisecondsSinceEpoch(n.promemoria), n.ripeti, da);
       if (d == null) break;
-      out.add((n, d));
+      out.add((n, d, null));
       da = d;
     }
   }
@@ -117,13 +146,13 @@ class Promemoria {
     try {
       await _p.cancelAllPendingNotifications();
       var k = 1;
-      for (final (n, d) in programmaNotifiche(note, DateTime.now())) {
+      for (final (n, d, rata) in programmaNotifiche(note, DateTime.now())) {
         final testo = n.comeTesto.trim();
         await _p.zonedSchedule(
           id: k++,
           scheduledDate: tz.TZDateTime.from(d, tz.UTC),
           title: n.nomeVisibile,
-          body: n.protetta || testo.isEmpty ? 'Promemoria' : testo,
+          body: rata ?? (n.protetta || testo.isEmpty ? 'Promemoria' : testo),
           payload: '${n.id}',
           androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
           notificationDetails: const NotificationDetails(

@@ -5,6 +5,10 @@
 //   Fattura n. 123
 //   Importo: 1.000,00 €
 //
+//   Scadenze:                          (solo se il conto è a rate)
+//   Scade il 04/12/2026 — 500,00 €
+//   Scade il 04/01/2027 — 500,00 €
+//
 //   Pagamenti:
 //   04/12/2026 — 200,00 €
 //
@@ -12,6 +16,7 @@
 //   Resta da avere: 800,00 €
 //
 // Il testo si scrive da qui e si rilegge da qui: «Pagato» e «Resta» si ricalcolano sempre.
+// Quali rate sono pagate non si scrive: i soldi arrivati coprono le rate dalla più vecchia.
 
 class Pagamento {
   Pagamento(this.giorno, this.centesimi);
@@ -21,29 +26,88 @@ class Pagamento {
   int centesimi;
 }
 
+/// Una rata: quanto e entro che giorno (ora a mezzanotte).
+class Rata {
+  Rata(this.giorno, this.centesimi);
+
+  DateTime giorno;
+  int centesimi;
+}
+
+/// Lo stesso giorno [n] mesi dopo; nei mesi corti l'ultimo giorno (31/01 → 28/02).
+DateTime piuMesi(DateTime d, int n) {
+  final ultimo = DateTime(d.year, d.month + n + 1, 0).day;
+  return DateTime(d.year, d.month + n, d.day > ultimo ? ultimo : d.day);
+}
+
 class Conto {
-  Conto({this.fattura = '', this.importo = 0, List<Pagamento>? pagamenti}) : pagamenti = pagamenti ?? [];
+  Conto({this.fattura = '', this.importo = 0, List<Pagamento>? pagamenti, List<Rata>? rate})
+      : pagamenti = pagamenti ?? [],
+        rate = rate ?? [];
 
   String fattura;
 
   /// Importo della fattura, in centesimi.
   int importo;
   List<Pagamento> pagamenti;
+  List<Rata> rate;
+
+  int get totaleRate => rate.fold(0, (a, r) => a + r.centesimi);
+
+  /// Quanto manca a ogni rata, nell'ordine di [rate]: 0 = pagata.
+  List<int> get mancanti {
+    ordina();
+    var soldi = pagato;
+    return [
+      for (final r in rate)
+        () {
+          final coperto = soldi < 0 ? 0 : (soldi > r.centesimi ? r.centesimi : soldi);
+          soldi -= coperto;
+          return r.centesimi - coperto;
+        }()
+    ];
+  }
+
+  /// Le rate ancora da incassare, con quanto manca a ognuna. Conto saldato = nessuna.
+  List<Rata> get aperte {
+    if (saldato) return const [];
+    final m = mancanti;
+    return [
+      for (final (i, r) in rate.indexed)
+        if (m[i] > 0) Rata(r.giorno, m[i])
+    ];
+  }
+
+  /// [quante] rate uguali, una al mese da [prima]; i centesimi che avanzano vanno sull'ultima.
+  void dividi(int quante, DateTime prima) {
+    final una = importo ~/ quante;
+    rate = [for (var i = 0; i < quante; i++) Rata(piuMesi(prima, i), i == quante - 1 ? importo - una * i : una)];
+  }
 
   int get pagato => pagamenti.fold(0, (a, p) => a + p.centesimi);
   int get resta => importo - pagato;
   bool get saldato => importo > 0 && resta <= 0;
 
-  /// Pagamenti dal più vecchio al più recente.
-  void ordina() => pagamenti.sort((a, b) => a.giorno.compareTo(b.giorno));
+  /// Pagamenti e rate dal più vecchio al più recente.
+  void ordina() {
+    pagamenti.sort((a, b) => a.giorno.compareTo(b.giorno));
+    rate.sort((a, b) => a.giorno.compareTo(b.giorno));
+  }
 
   String get testo {
     ordina();
     final b = StringBuffer()
       ..writeln('Fattura n. ${fattura.trim()}')
       ..writeln('Importo: ${euro(importo)}')
-      ..writeln()
-      ..writeln('Pagamenti:');
+      ..writeln();
+    if (rate.isNotEmpty) {
+      b.writeln('Scadenze:');
+      for (final r in rate) {
+        b.writeln('Scade il ${giornoScritto(r.giorno)} — ${euro(r.centesimi)}');
+      }
+      b.writeln();
+    }
+    b.writeln('Pagamenti:');
     if (pagamenti.isEmpty) b.writeln('nessuno');
     for (final p in pagamenti) {
       b.writeln('${giornoScritto(p.giorno)} — ${euro(p.centesimi)}');
@@ -78,12 +142,21 @@ class Conto {
           : saldato
               ? '*Fattura saldata, grazie!*'
               : '*Resta da saldare: ${euro(resta)}*');
+    final da = aperte;
+    if (da.isNotEmpty) {
+      b.write('\n\nScadenze:');
+      for (final r in da) {
+        b.write('\n${giornoScritto(r.giorno)} — ${euro(r.centesimi)}');
+      }
+    }
     return b.toString();
   }
 
-  static final _fattura =RegExp(r'^\s*fattura\s*(?:n\.|n°|nr\.?|numero)?\s*(.*)$', caseSensitive: false);
+  static final _fattura = RegExp(r'^\s*fattura\s*(?:n\.|n°|nr\.?|numero)?\s*(.*)$', caseSensitive: false);
   static final _importo = RegExp(r'^\s*importo\s*:?\s*(.+)$', caseSensitive: false);
   static final _pagamento = RegExp(r'^\s*(\d{1,2})/(\d{1,2})/(\d{4})\s*[—–-]?\s*(.+)$');
+
+  static final _rata = RegExp(r'^\s*scade\s+il\s+(\d{1,2})/(\d{1,2})/(\d{4})\s*[—–-]?\s*(.+)$', caseSensitive: false);
 
   /// Rilegge il testo scritto da [testo]; le righe che non riconosce le salta.
   factory Conto.daTesto(String t) {
@@ -93,6 +166,10 @@ class Conto {
         final soldi = centesimiDa(m[4]!);
         final g = int.parse(m[1]!), me = int.parse(m[2]!), a = int.parse(m[3]!);
         if (soldi != null && me >= 1 && me <= 12 && g >= 1 && g <= 31) c.pagamenti.add(Pagamento(DateTime(a, me, g), soldi));
+      } else if (_rata.firstMatch(riga) case final m?) {
+        final soldi = centesimiDa(m[4]!);
+        final g = int.parse(m[1]!), me = int.parse(m[2]!), a = int.parse(m[3]!);
+        if (soldi != null && me >= 1 && me <= 12 && g >= 1 && g <= 31) c.rate.add(Rata(DateTime(a, me, g), soldi));
       } else if (_importo.firstMatch(riga) case final m?) {
         c.importo = centesimiDa(m[1]!) ?? 0;
       } else if (_fattura.firstMatch(riga) case final m? when c.fattura.isEmpty) {

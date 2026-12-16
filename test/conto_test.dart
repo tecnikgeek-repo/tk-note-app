@@ -2,6 +2,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tknote/dati/conto.dart';
 import 'package:tknote/dati/modelli.dart';
+import 'package:tknote/dati/promemoria.dart';
 
 void main() {
   test('importi scritti in tanti modi', () {
@@ -56,6 +57,43 @@ void main() {
     expect(c.riepilogo(''), endsWith('*Fattura saldata, grazie!*'));
     expect(c.riepilogo(''), isNot(contains('\n\n\n')));
     expect(Conto().riepilogo(''), contains('Pagamenti ricevuti:\nnessuno'));
+  });
+
+  test('rate e scadenze: si dividono, si rileggono e i soldi coprono le più vecchie', () {
+    final c = Conto(fattura: '771', importo: 51497, pagamenti: [Pagamento(DateTime(2026, 11, 4), 26000)])
+      ..dividi(2, DateTime(2026, 11, 12));
+    expect(c.rate.map((r) => r.centesimi), [25748, 25749]);
+    expect(c.testo, contains('Scadenze:\nScade il 12/11/2026 — 257,48 €\nScade il 12/12/2026 — 257,49 €\n\nPagamenti:'));
+    final r = Conto.daTesto(c.testo);
+    expect(r.testo, c.testo);
+    expect(r.pagamenti.length, 1, reason: 'una scadenza non è un pagamento');
+    expect(r.mancanti, [0, 25497]);
+    expect(r.aperte.single.giorno, DateTime(2026, 12, 12));
+    expect(r.riepilogo(''), endsWith('*Resta da saldare: 254,97 €*\n\nScadenze:\n12/12/2026 — 254,97 €'));
+    r.pagamenti.add(Pagamento(DateTime(2026, 12, 10), 25497));
+    expect(r.aperte, isEmpty);
+    expect(r.riepilogo(''), endsWith('*Fattura saldata, grazie!*'));
+    expect(piuMesi(DateTime(2027, 1, 31), 1), DateTime(2027, 2, 28));
+    expect(Conto(importo: 1000).testo, isNot(contains('Scadenze')));
+  });
+
+  test('le rate avvisano tre giorni prima e il giorno stesso, finché non sono pagate', () {
+    final c = Conto(importo: 20000)..dividi(2, DateTime(2026, 11, 12));
+    final n = Nota(conto: true, titolo: 'Bar', testo: c.testo);
+    final a = programmaNotifiche([n], DateTime(2026, 11, 1));
+    expect(a.map((x) => x.$2), [
+      DateTime(2026, 11, 9, 9), DateTime(2026, 11, 12, 9), DateTime(2026, 12, 9, 9), DateTime(2026, 12, 12, 9)]);
+    expect(a[0].$3, 'Scade fra 3 giorni, il 12/11/2026: 100,00 € da incassare');
+    expect(a[1].$3, 'Scade oggi: 100,00 € da incassare');
+    expect(scadeIl(n, DateTime(2026, 12, 12)), isTrue);
+    c.pagamenti.add(Pagamento(DateTime(2026, 11, 2), 10000));
+    n.testo = c.testo;
+    expect(programmaNotifiche([n], DateTime(2026, 11, 3)).map((x) => x.$2.month), [12, 12]);
+    expect(scadeIl(n, DateTime(2026, 11, 12)), isFalse);
+    n.protetta = true;
+    expect(programmaNotifiche([n], DateTime(2026, 11, 3)).first.$3, isNot(contains('€')));
+    n.fatta = true;
+    expect(programmaNotifiche([n], DateTime(2026, 11, 3)), isEmpty);
   });
 
   test('nel database un conto è lista = 2 e torna conto', () {

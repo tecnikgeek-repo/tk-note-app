@@ -117,7 +117,11 @@ void main() {
         conto: true,
         colore: 4,
         cartella: cliente.id,
-        testo: Conto(fattura: '87/2026', importo: 100000, pagamenti: [
+        testo: Conto(fattura: '87/2026', importo: 100000, rate: [
+          Rata(DateTime(2026, 11, 20), 50000),
+          Rata(DateTime(o.year, o.month, o.day), 25000),
+          Rata(DateTime(o.year, o.month + 1, 12), 25000),
+        ], pagamenti: [
           Pagamento(DateTime(2026, 11, 20), 20000),
           Pagamento(DateTime(2026, 11, 27), 30000),
           Pagamento(DateTime(2026, 12, 4), 10000),
@@ -142,7 +146,13 @@ void main() {
     await _scatta(t, const SchermataModificaCartella(cliente: true), '9-nuovo-cliente');
     await _scatta(t, const SchermataImpostazioni(), '10-impostazioni');
     await _scatta(t, const SchermataAvvio(), '11-avvio');
+    t.view.physicalSize = const Size(390, 1500);
     await _scatta(t, SchermataNota(conto), '12-conto');
+    await _scatta(t, SchermataNota(conto), '12b-conto-dividi', prima: () async {
+      await t.tap(find.text('Dividi in rate'));
+      await t.pump(const Duration(seconds: 1));
+    });
+    t.view.physicalSize = const Size(390, 844);
     await _scatta(t, SchermataModificaFoglio(foglio, spese), '13-foglio-modifica');
     // accettazione (officina) e intestazione dell'attività
     await t.runAsync(() async {
@@ -490,7 +500,7 @@ void main() {
   });
 
   testWidgets('un pagamento aggiunto cambia il resto e resta nel testo della nota', (t) async {
-    t.view.physicalSize = const Size(390, 844);
+    t.view.physicalSize = const Size(390, 1400);
     t.view.devicePixelRatio = 1;
     final n = await t.runAsync(() => archivio.salvaNota(
         Nota(conto: true, testo: Conto(fattura: '1', importo: 50000).testo)));
@@ -514,5 +524,36 @@ void main() {
     final salvata = archivio.note.firstWhere((x) => x.id == n.id);
     expect(salvata.conto, isTrue);
     expect(Conto.daTesto(salvata.testo).resta, 37950);
+  });
+
+  testWidgets('un conto si divide in rate e le scadenze restano nella nota', (t) async {
+    t.view.physicalSize = const Size(390, 1400);
+    t.view.devicePixelRatio = 1;
+    final n = await t.runAsync(() => archivio.salvaNota(
+        Nota(conto: true, testo: Conto(fattura: '2', importo: 51496).testo)));
+    await t.pumpWidget(MaterialApp(theme: temaKit(), home: SchermataNota(n!)));
+    await t.pump();
+    await t.tap(find.text('Dividi in rate'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Una rata in più'));
+    await t.pumpAndSettle();
+    expect(find.text('3 rate'), findsOneWidget);
+    await t.tap(find.text('Dividi'));
+    await t.pumpAndSettle();
+    expect(find.text('171,65 €'), findsNWidgets(2));
+    expect(find.text('171,66 €'), findsOneWidget);
+    // si cambia l'importo di una rata: lo dice se non tornano con la fattura
+    await t.tap(find.text('171,66 €'));
+    await t.pumpAndSettle();
+    await t.enterText(find.widgetWithText(TextField, 'Importo della rata'), '100');
+    await t.tap(find.text('Salva'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('mancano 71,66 €'), findsOneWidget);
+    await t.runAsync(() async {
+      await t.pumpWidget(const SizedBox());
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+    });
+    final salvata = Conto.daTesto(archivio.note.firstWhere((x) => x.id == n.id).testo);
+    expect(salvata.rate.map((r) => r.centesimi), [17165, 17165, 10000]);
   });
 }
