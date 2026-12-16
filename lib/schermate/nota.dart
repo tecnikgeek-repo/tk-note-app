@@ -1,4 +1,6 @@
-// Una nota o una lista: si scrive e si salva da sola.
+// Una nota o una lista: si scrive e si salva da sola. Una scheda o un conto appena creati restano solo se lo decide
+// l'utente: c'è «Salva», e uscendo senza averlo toccato si chiede. Intanto quello che si scrive è al sicuro
+// nell'archivio (se il telefono chiude l'app non si perde): «Non salvare» lo toglie.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -18,9 +20,12 @@ import 'scegli_giorno.dart';
 import 'scheda.dart';
 
 class SchermataNota extends StatefulWidget {
-  const SchermataNota(this.nota, {super.key});
+  const SchermataNota(this.nota, {super.key, this.nuova = false});
 
   final Nota nota;
+
+  /// Una scheda appena creata (già nell'archivio): resta solo con «Salva».
+  final bool nuova;
 
   @override
   State<SchermataNota> createState() => _SchermataNotaState();
@@ -50,12 +55,14 @@ class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserv
   late final bool _nuova = n.id == 0;
   Timer? _attesa;
   Future<void> _fila = Future.value();
-  bool _modificata = false, _eliminata = false;
+  bool _modificata = false, _eliminata = false, _toccata = false;
+  late bool _daConfermare = (n.scheda || n.conto) && (widget.nuova || n.id == 0);
 
   @override
   void initState() {
     super.initState();
     _nuova;
+    _daConfermare;
     archivio.notaAperta = n.uid;
     WidgetsBinding.instance.addObserver(this);
   }
@@ -83,7 +90,7 @@ class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserv
   }
 
   void _cambiata() {
-    _modificata = true;
+    _modificata = _toccata = true;
     _attesa?.cancel();
     _attesa = Timer(const Duration(milliseconds: 900), _salva);
   }
@@ -112,6 +119,51 @@ class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserv
         if (mounted) avviso(context, fraseErrore('Non sono riuscito a salvare la nota.', e));
       }
     });
+  }
+
+  /// Il tasto «Salva» di una scheda o di un conto nuovo: da qui in poi resta, e le modifiche si salvano da sole.
+  Future<void> _confermaSalva() async {
+    _raccogli();
+    if (n.id == 0 && n.vuota) {
+      avviso(context, 'Scrivi prima qualcosa');
+      return;
+    }
+    _modificata = true;
+    await _salva();
+    if (!mounted || _modificata) return; // non riuscito: l'avviso l'ha già dato _salva
+    setState(() => _daConfermare = false);
+    final dove = archivio.nomePercorso(n.cartella);
+    avviso(context, '${n.scheda ? 'Salvata' : 'Salvato'}${dove.isEmpty ? '' : ' in «$dove»'}');
+  }
+
+  /// Uscendo da una scheda o un conto nuovo senza «Salva»: si sceglie se tenerlo. Toccando fuori si resta qui.
+  Future<void> _esci() async {
+    _raccogli();
+    if (n.id > 0 || (_toccata && !n.vuota)) {
+      final s = await scegli<String>(context, n.scheda ? 'Salvare ${_scheda.titolo}?' : 'Salvare il conto?', [
+        ('salva', Icons.check_rounded, n.cartella == null ? 'Salva' : 'Salva nella cartella'),
+        ('butta', Icons.delete_outline_rounded, 'Non salvare (era una prova)'),
+      ]);
+      if (s == null || !mounted) return;
+      if (s == 'salva') {
+        await _confermaSalva();
+        if (mounted && !_daConfermare) Navigator.pop(context);
+        return;
+      }
+    }
+    _attesa?.cancel();
+    _eliminata = true;
+    await _fila;
+    if (n.id > 0) {
+      try {
+        await archivio.elimina(n);
+      } catch (e) {
+        _eliminata = false;
+        if (mounted) avviso(context, fraseErrore('Non sono riuscito a toglierla.', e));
+        return;
+      }
+    }
+    if (mounted) Navigator.pop(context);
   }
 
   /// Cambia una proprietà della nota (colore, protezione…) e la salva.
@@ -283,8 +335,25 @@ class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserv
     final c = coloreNota(n.colore);
     final dove = archivio.nomePercorso(n.cartella);
     final fatte = _voci.where((v) => v.riga.fatta).length;
-    return Scaffold(
+    return PopScope(
+      canPop: !_daConfermare,
+      onPopInvokedWithResult: (uscita, _) {
+        if (!uscita) _esci();
+      },
+      child: Scaffold(
       backgroundColor: c.fondo,
+      // barra fissa: i messaggi in basso le stanno sopra e non coprono il tasto
+      bottomNavigationBar: !_daConfermare
+          ? null
+          : Padding(
+              padding: EdgeInsets.fromLTRB(18, 8, 18, 10 + MediaQuery.of(context).padding.bottom),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                BottoneTk(
+                    testo: n.scheda ? 'Salva la scheda' : 'Salva il conto',
+                    icona: Icons.check_rounded,
+                    onTap: _confermaSalva),
+              ]),
+            ),
       body: Column(children: [
         Testata(
           titolo: n.scheda
@@ -352,6 +421,7 @@ class _SchermataNotaState extends State<SchermataNota> with WidgetsBindingObserv
         ),
         BarraCollegamento(_sottoCursore),
       ]),
+      ),
     );
   }
 

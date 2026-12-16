@@ -382,6 +382,80 @@ void main() {
     await t.pump(const Duration(seconds: 2));
   });
 
+  testWidgets('una scheda nuova resta solo se si salva', (t) async {
+    t.view.physicalSize = const Size(390, 1600);
+    t.view.devicePixelRatio = 1;
+    final auto = modelliPronti.firstWhere((m) => m.id == 'auto');
+    final c = await t.runAsync(() => archivio.salvaCartella(
+        Cartella(nome: 'Prova Salva', cliente: true, campi: 'Targa: SS111SS\nModello: Fiat Uno')));
+    int quante() => archivio.tutteNote.where((x) => x.cartella == c!.id).length;
+    Future<void> attendi() async {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 400)));
+      for (var i = 0; i < 4; i++) {
+        await t.pump(const Duration(milliseconds: 300));
+      }
+    }
+
+    late BuildContext ctx;
+    await t.pumpWidget(MaterialApp(theme: temaKit(), home: Builder(builder: (x) {
+      ctx = x;
+      return const Scaffold(body: Text('Prima pagina'));
+    })));
+    Future<void> nuova() async {
+      await t.runAsync(() async {
+        unawaited(schedaDaMezzo(ctx, c!, leggiMezzi(c.campi).first, auto));
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+      });
+      await attendi();
+      expect(find.text('Salva la scheda'), findsOneWidget);
+    }
+
+    Future<void> indietro() async {
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+    }
+
+    // una prova: «Non salvare» e non resta niente, nemmeno nel cestino
+    await nuova();
+    await indietro();
+    expect(find.text('Salva nella cartella'), findsOneWidget, reason: 'uscendo si chiede');
+    await t.tap(find.text('Non salvare (era una prova)'));
+    await t.pumpAndSettle();
+    await attendi();
+    expect(find.text('Prima pagina'), findsOneWidget);
+    expect(quante(), 0);
+
+    // uscendo si sceglie «Salva»
+    await nuova();
+    await indietro();
+    await t.tap(find.text('Salva nella cartella'));
+    await t.pumpAndSettle();
+    await attendi();
+    expect(find.text('Prima pagina'), findsOneWidget);
+    expect(quante(), 1);
+
+    // il tasto «Salva»: sparisce, e poi si esce senza domande
+    await nuova();
+    await t.tap(find.text('Salva la scheda'));
+    await attendi();
+    expect(find.text('Salva la scheda'), findsNothing);
+    await indietro();
+    await attendi();
+    expect(find.text('Prima pagina'), findsOneWidget);
+    expect(quante(), 2);
+
+    // aperta vuota e richiusa senza scrivere: non chiede e non resta
+    unawaited(Navigator.of(ctx).push(MaterialPageRoute<void>(
+        builder: (_) => SchermataNota(Nota(scheda: true, testo: Scheda.daModello(auto).testo, cartella: c!.id)))));
+    await t.pumpAndSettle();
+    await indietro();
+    await attendi();
+    expect(find.text('Prima pagina'), findsOneWidget);
+    expect(quante(), 2);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('scrivere una nota la salva una volta sola', (t) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;

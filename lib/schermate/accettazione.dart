@@ -286,6 +286,7 @@ List<(Nota, Scheda)> accettazioniDaLavorare(int cartella) => [
 Future<void> schedaDaAccettazione(BuildContext context, Nota acc, {int? dove}) async {
   final a = Scheda.daTesto(acc.testo);
   var n = schedaLavoriNumero(acc.cartella, a.numero);
+  final nuova = n == null;
   if (n == null) {
     final m = modelloScelto ?? modelli.first;
     final s = Scheda.daModello(m)..numero = a.numero;
@@ -322,7 +323,7 @@ Future<void> schedaDaAccettazione(BuildContext context, Nota acc, {int? dove}) a
     n = Nota(scheda: true, testo: s.testo, cartella: dove ?? acc.cartella, colore: acc.colore);
     await archivio.salvaNota(n);
   }
-  if (context.mounted) await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SchermataNota(n!)));
+  if (context.mounted) await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SchermataNota(n!, nuova: nuova)));
 }
 
 /// «Vetture», «Impianti», «Dispositivi»…: il plurale di [titoloMezzo].
@@ -350,7 +351,7 @@ Future<void> schedaDaMezzo(BuildContext context, Cartella c, List<Campo> mezzo, 
   }
   final n = Nota(scheda: true, testo: s.testo, cartella: dove ?? c.id, colore: impostazioni.coloreNuove);
   await archivio.salvaNota(n);
-  if (context.mounted) await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SchermataNota(n)));
+  if (context.mounted) await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SchermataNota(n, nuova: true)));
 }
 
 /// L'archivio delle vetture del cliente: a parte, lo decide l'utente (aggiunge, cambia, toglie). Nell'accettazione e
