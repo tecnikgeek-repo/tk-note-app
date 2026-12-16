@@ -231,7 +231,7 @@ class RestoConto extends StatelessWidget {
     final prossima = c.aperte.firstOrNull;
     final quando = prossima == null ? '' : ' · ${scadenzaBreve(prossima.giorno)}';
     return Text(c.saldato ? 'Saldato' : 'Resta da avere ${euro(c.resta)}$quando',
-        maxLines: 1,
+        maxLines: 2,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(color: c.saldato ? verde : accentoScuro, fontSize: 13, fontWeight: FontWeight.w800));
   }

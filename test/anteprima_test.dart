@@ -150,7 +150,8 @@ void main() {
     await _scatta(t, SchermataNota(conto), '12-conto');
     await _scatta(t, SchermataNota(conto), '12b-conto-dividi', prima: () async {
       await t.tap(find.text('Dividi in rate'));
-      await t.pump(const Duration(seconds: 1));
+      await t.pumpAndSettle();
+      expect(find.text('2 rate'), findsOneWidget);
     });
     t.view.physicalSize = const Size(390, 844);
     await _scatta(t, SchermataModificaFoglio(foglio, spese), '13-foglio-modifica');
