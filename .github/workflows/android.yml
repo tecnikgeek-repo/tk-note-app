@@ -62,7 +62,15 @@ jobs:
           fi
 
       # release per arm e arm64 (come le build fatte finora sul box: anche i telefoni a 32 bit), firmata con la chiave fissa
-      - run: flutter build apk --release --target-platform android-arm,android-arm64
+      - run: flutter build apk --release --target-platform android-arm,android-arm64 --obfuscate --split-debug-info=simboli
+
+      - name: Salva i simboli dell'offuscamento
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simboli
+          path: simboli/*.symbols
+          retention-days: 90
 
       - name: Controllo della firma
         run: |
