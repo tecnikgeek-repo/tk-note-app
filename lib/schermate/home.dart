@@ -30,6 +30,17 @@ class SchermataHome extends StatefulWidget {
   State<SchermataHome> createState() => _SchermataHomeState();
 }
 
+/// L'elenco della scheda ricorda a che punto era, con la sua PageStorageKey. Quello che scorre al suo
+/// interno userebbe la stessa casella: il calendario leggeva i pixel dell'elenco come numero del mese
+/// e finiva nel 2020 o nel 2023. Qui dentro non si ricorda niente.
+class _SenzaMemoria extends PageStorageBucket {
+  @override
+  void writeState(BuildContext context, dynamic data, {Object? identifier}) {}
+
+  @override
+  dynamic readState(BuildContext context, {Object? identifier}) => null;
+}
+
 class _SchermataHomeState extends State<SchermataHome> with WidgetsBindingObserver {
   late int _scheda = widget.scheda;
   int? _colore;
@@ -39,6 +50,7 @@ class _SchermataHomeState extends State<SchermataHome> with WidgetsBindingObserv
   String _cerca = '';
   final _campoCerca = TextEditingController();
   DateTime _giorno = DateTime.now(), _mese = DateTime.now();
+  final _senzaMemoria = _SenzaMemoria();
 
   @override
   void initState() {
@@ -220,7 +232,10 @@ class _SchermataHomeState extends State<SchermataHome> with WidgetsBindingObserv
                 child: ListView(
                   key: PageStorageKey(_scheda),
                   padding: EdgeInsets.fromLTRB(14, 14, 14, _scheda == 3 ? 24 : 96),
-                  children: switch (_scheda) { 0 => _note(), 1 => _cartelle(), 2 => _calendario(), _ => _ricerca() },
+                  children: [
+                    for (final w in switch (_scheda) { 0 => _note(), 1 => _cartelle(), 2 => _calendario(), _ => _ricerca() })
+                      PageStorage(key: w.key, bucket: _senzaMemoria, child: w),
+                  ],
                 ),
               ),
             ]),
@@ -402,7 +417,8 @@ class _SchermataHomeState extends State<SchermataHome> with WidgetsBindingObserv
             _giorno = d;
             _mese = f;
           }),
-          onPageChanged: (f) => _mese = f,
+          // con setState: se il calendario si ricrea scorrendo la pagina, riparte dal mese che si guardava
+          onPageChanged: (f) => setState(() => _mese = f),
           eventLoader: (d) => [...note.where((n) => cadeIl(n, d)), ...scadono(d)],
           // come CalendarioTk dei programmi per computer
           headerStyle: HeaderStyle(
