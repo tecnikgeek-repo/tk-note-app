@@ -28,6 +28,7 @@ import 'package:tknote/schermate/impostazioni.dart';
 import 'package:tknote/schermate/lettore.dart';
 import 'package:tknote/schermate/modifica_foglio.dart';
 import 'package:tknote/schermate/nota.dart';
+import 'package:tknote/schermate/scheda.dart';
 import 'package:tknote/tema.dart';
 
 import 'caratteri.dart';
@@ -184,6 +185,54 @@ void main() {
       expect(find.textContaining('Cambio olio e filtri'), findsOneWidget);
     });
     await _scatta(t, const SchermataAttivita(), '17-attivita');
+    // schede preferite: si salvano dai campi di una scheda, si scelgono quando se ne aggiunge una
+    await _scatta(t, const SchermataPreferite(), '23-preferite-vuote');
+    final auto = Modello.leggi(Modello.scrivi([modelliPronti.firstWhere((m) => m.id == 'auto')])).single;
+    await _scatta(t, SchermataModello(auto.copia()..nomeScheda = 'Manutenzione attrezzatura', perScheda: true),
+        '24-preferita-salva', prima: () async {
+      await t.scrollUntilVisible(find.text('Salvala fra le schede preferite'), 300, scrollable: find.byType(Scrollable).first);
+      await t.drag(find.byType(ListView), const Offset(0, -600));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Salvala fra le schede preferite'));
+      await t.pumpAndSettle();
+    });
+    await _scatta(t, SchermataModello(auto.copia()..nomeScheda = 'Manutenzione attrezzatura', perScheda: true),
+        '24b-salvata', prima: () async {
+      await t.drag(find.byType(ListView), const Offset(0, -1200));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Salvala fra le schede preferite'));
+      await t.pumpAndSettle();
+      await t.runAsync(() async {
+        await t.tap(find.text('Salva').last);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      });
+      await t.pump(const Duration(seconds: 1));
+    });
+    expect(archivio.preferite.single.nomeScheda, 'Manutenzione attrezzatura');
+    await t.runAsync(() => archivio.salvaPreferita(auto.copia(id: '')
+      ..nomeScheda = 'Tagliando furgoni'
+      ..campi = ['Targa', 'Km', 'Autista', 'Prossimo controllo']));
+    await _scatta(t, const SchermataPreferite(), '25-preferite');
+    await _scatta(t, SchermataModello(archivio.preferite.last, preferita: true), '25b-preferita');
+    await _scatta(t, const SchermataHome(), '26-quale-scheda', prima: () async {
+      final BuildContext ctx = t.element(find.byType(NavigationBar));
+      unawaited(nuovaSchedaIn(ctx, null));
+      await t.pumpAndSettle();
+      expect(find.text('Manutenzione auto (campi del settore)'), findsOneWidget);
+    });
+    await _scatta(t, const SchermataHome(), '27-scheda-da-preferita', prima: () async {
+      final BuildContext ctx = t.element(find.byType(NavigationBar));
+      unawaited(nuovaSchedaIn(ctx, null));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Tagliando furgoni'));
+      await t.pumpAndSettle();
+      expect(find.widgetWithText(TextField, 'Autista'), findsOneWidget);
+    });
+    await t.runAsync(() async {
+      for (final m in archivio.preferite) {
+        await archivio.eliminaPreferita(m.id);
+      }
+    });
     await _scatta(t, SchermataMezzi(cliente.id), '21-vetture');
     await _scatta(t, SchermataMezzo(cliente.id, 0), '22-vettura');
     await _scatta(t, SchermataCartella(cliente.id), '18-cliente-con-dati');

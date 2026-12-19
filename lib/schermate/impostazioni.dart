@@ -315,6 +315,13 @@ class _SchermataImpostazioniState extends State<SchermataImpostazioni> {
                     await vai(context, SchermataModello(m));
                     _ridisegna();
                   }),
+                  _voce(Icons.star_rounded, 'Schede preferite',
+                      archivio.preferite.isEmpty
+                          ? 'I tuoi campi, salvati con il nome che vuoi'
+                          : archivio.preferite.map((m) => m.nomeScheda).join(' · '), () async {
+                    await vai(context, const SchermataPreferite());
+                    _ridisegna();
+                  }),
                   if (modelloScelto != null && Modello.leggi(impostazioni.modelliPersonali).any((x) => x.id == modelloScelto!.id))
                     _voce(Icons.restart_alt_rounded,
                         modelliPronti.any((p) => p.id == modelloScelto!.id) ? 'Rimetti i campi di serie' : 'Elimina questo settore',

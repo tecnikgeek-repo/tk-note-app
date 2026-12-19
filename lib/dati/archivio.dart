@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import 'modelli.dart';
+import 'scheda.dart';
 
 int adesso() => DateTime.now().millisecondsSinceEpoch;
 
@@ -34,6 +35,9 @@ class Archivio extends ChangeNotifier {
   final Map<int, Nota> _note = {};
   final Map<int, Documento> _documenti = {};
 
+  /// Le schede preferite: uid → (ultimo cambiamento, modello con id = uid).
+  final Map<String, (int, Modello)> _preferite = {};
+
   /// Cose eliminate per sempre (uid → quando), così spariscono anche dagli altri dispositivi.
   final Map<String, int> eliminati = {};
 
@@ -48,6 +52,11 @@ class Archivio extends ChangeNotifier {
     final n = (await db.query('note')).map(Nota.daMappa).toList();
     final d = (await db.query('documenti')).map(Documento.daMappa).toList();
     final e = await db.query('eliminati');
+    final pref = await db.query('preferite');
+    _preferite.clear();
+    for (final r in pref) {
+      if (_modelloDa(r) case final m?) _preferite[m.id] = (r['agg'] as int, m);
+    }
     eliminati
       ..clear()
       ..addEntries(e.map((x) => MapEntry(x['uid'] as String, x['quando'] as int)));
@@ -82,6 +91,77 @@ class Archivio extends ChangeNotifier {
       final f = fileDi(d);
       if (d.hash.isEmpty && f.existsSync()) d.hash = await impronta(f);
       await scriviRiga(d);
+    }
+  }
+
+  // ── schede preferite ──
+
+  /// In ordine alfabetico.
+  List<Modello> get preferite =>
+      [for (final (_, m) in _preferite.values) m]
+        ..sort((a, b) => a.nomeScheda.toLowerCase().compareTo(b.nomeScheda.toLowerCase()));
+
+  static Modello? _modelloDa(Map<String, Object?> r) {
+    final uid = r['uid'], dati = r['dati'];
+    if (uid is! String || uid.isEmpty || dati is! String || r['agg'] is! int) return null;
+    return Modello.leggi('[$dati]').firstOrNull?.copia(id: uid);
+  }
+
+  Map<String, Object?> _rigaPreferita(String uid, int agg, Modello m) =>
+      {'uid': uid, 'agg': agg, 'dati': jsonEncode(m.mappa)};
+
+  /// Le righe per la sincronizzazione e per la copia di sicurezza.
+  List<Map<String, Object?>> get righePreferite =>
+      [for (final MapEntry(key: uid, value: (agg, m)) in _preferite.entries) _rigaPreferita(uid, agg, m)];
+
+  /// Salva una scheda fra le preferite. Con l'id di una che c'è già la cambia; altrimenti, se ce n'è una con lo
+  /// stesso nome, aggiorna quella.
+  Future<Modello> salvaPreferita(Modello m) async {
+    final nome = m.nomeScheda.trim().toLowerCase();
+    final uid = _preferite.containsKey(m.id)
+        ? m.id
+        : preferite.where((x) => x.nomeScheda.trim().toLowerCase() == nome).firstOrNull?.id ?? nuovoUid();
+    final prima = _preferite[uid]?.$1 ?? 0;
+    final ora = adesso();
+    final nuova = m.copia(id: uid);
+    await _scriviPreferita(uid, ora > prima ? ora : prima + 1, nuova);
+    _cambiato();
+    return nuova;
+  }
+
+  Future<void> _scriviPreferita(String uid, int agg, Modello m) async {
+    await db.insert('preferite', _rigaPreferita(uid, agg, m), conflictAlgorithm: ConflictAlgorithm.replace);
+    _preferite[uid] = (agg, m);
+  }
+
+  Future<void> _togliPreferita(String uid, int quando) async {
+    await db.transaction((t) async {
+      await segnaEliminato(t, uid, quando);
+      await t.delete('preferite', where: 'uid = ?', whereArgs: [uid]);
+    });
+    _preferite.remove(uid);
+  }
+
+  Future<void> eliminaPreferita(String uid) async {
+    final prima = _preferite[uid]?.$1 ?? 0;
+    final ora = adesso();
+    await _togliPreferita(uid, ora > prima ? ora : prima);
+    _cambiato();
+  }
+
+  /// Le preferite di un altro dispositivo (null = una versione di tk-note che non le ha): vale l'ultimo cambiamento.
+  Future<void> unisciPreferite(List<Object?>? righe, Map<String, int> tolte) async {
+    for (final MapEntry(key: uid, value: quando) in tolte.entries) {
+      if (_preferite[uid] case (final agg, _) when agg <= quando) await _togliPreferita(uid, quando);
+    }
+    for (final r in righe ?? const []) {
+      if (r is! Map) continue;
+      final riga = r.cast<String, Object?>();
+      final m = _modelloDa(riga);
+      if (m == null) continue;
+      final agg = riga['agg'] as int;
+      if ((eliminati[m.id] ?? -1) >= agg || (_preferite[m.id]?.$1 ?? -1) >= agg) continue;
+      await _scriviPreferita(m.id, agg, m);
     }
   }
 
@@ -476,6 +556,7 @@ class Archivio extends ChangeNotifier {
             'cartelle': [for (final c in _cartelle.values) c.mappa],
             'note': [for (final n in _note.values) n.mappa],
             'documenti': [for (final d in _documenti.values) d.mappa],
+            'preferite': righePreferite,
           })));
       for (final d in _documenti.values) {
         final f = fileDi(d);
@@ -495,6 +576,8 @@ class Archivio extends ChangeNotifier {
       final List<Cartella> cart;
       final List<Nota> note;
       final List<Documento> doc;
+      // null = copia fatta prima delle schede preferite: restano quelle di adesso
+      final List<Modello>? pref;
       final Archive a;
       try {
         a = ZipDecoder().decodeStream(ingresso);
@@ -503,6 +586,9 @@ class Archivio extends ChangeNotifier {
         cart = [for (final m in j['cartelle'] as List) Cartella.daMappa((m as Map).cast())];
         note = [for (final m in j['note'] as List) Nota.daMappa((m as Map).cast())];
         doc = [for (final m in j['documenti'] as List) Documento.daMappa((m as Map).cast())];
+        pref = j['preferite'] == null
+            ? null
+            : [for (final m in j['preferite'] as List) ?_modelloDa((m as Map).cast())];
       } catch (e) {
         debugPrint('Copia non leggibile: $e');
         throw _nonCopia;
@@ -538,7 +624,9 @@ class Archivio extends ChangeNotifier {
         if (d.uid.isEmpty) d.uid = nuovoUid();
         rimessi.add(d.uid);
       }
+      rimessi.addAll([for (final m in pref ?? const <Modello>[]) m.id]);
       final tolti = [
+        if (pref != null) ..._preferite.keys,
         ..._cartelle.values.map((x) => x.uid),
         ..._note.values.map((x) => x.uid),
         ..._documenti.values.map((x) => x.uid)
@@ -561,6 +649,12 @@ class Archivio extends ChangeNotifier {
         }
         for (final d in doc) {
           await t.insert('documenti', d.mappa);
+        }
+        if (pref != null) {
+          await t.delete('preferite');
+          for (final m in pref!) {
+            await t.insert('preferite', _rigaPreferita(m.id, ora, m), conflictAlgorithm: ConflictAlgorithm.replace);
+          }
         }
         // i file si scambiano dentro la transazione: se non riesce, anche i dati tornano quelli di prima
         if (vecchia.existsSync()) vecchia.deleteSync(recursive: true);

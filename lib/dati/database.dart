@@ -7,11 +7,12 @@ Future<Database> apriDatabase({String? percorso, DatabaseFactory? fabbrica}) =>
     (fabbrica ?? databaseFactory).openDatabase(
       percorso ?? nomeDatabase,
       options: OpenDatabaseOptions(
-        version: 4,
+        version: 5,
         onUpgrade: (db, da, _) async {
           if (da < 2) await _versione2(db);
           if (da < 3) await _versione3(db);
           if (da < 4) await _versione4(db);
+          if (da < 5) await _versione5(db);
         },
         onCreate: (db, _) async {
           await db.execute('''CREATE TABLE cartelle (
@@ -30,6 +31,7 @@ Future<Database> apriDatabase({String? percorso, DatabaseFactory? fabbrica}) =>
           await _versione2(db);
           await _versione3(db);
           await _versione4(db);
+          await _versione5(db);
         },
       ),
     );
@@ -54,4 +56,9 @@ Future<void> _versione3(Database db) async {
 /// Gli altri dati del cliente nella sua cartella (Vettura, Targa, Km…), per l'accettazione.
 Future<void> _versione4(Database db) async {
   await db.execute("ALTER TABLE cartelle ADD COLUMN campi TEXT NOT NULL DEFAULT ''");
+}
+
+/// Le schede preferite: i campi di una scheda lavori salvati col nome scelto dall'utente (`dati` = Modello in JSON).
+Future<void> _versione5(Database db) async {
+  await db.execute('CREATE TABLE preferite (uid TEXT PRIMARY KEY, agg INTEGER NOT NULL, dati TEXT NOT NULL)');
 }

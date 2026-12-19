@@ -8,7 +8,7 @@ import '../dati/collegamenti.dart';
 import '../dati/conto.dart' show giornoScritto;
 import '../dati/modelli.dart';
 import '../dati/campi_cliente.dart' show leggiMezzi, nomeMezzo;
-import '../dati/scheda.dart' show Campo, Scheda;
+import '../dati/scheda.dart' show Campo, Modello, Scheda;
 import '../tema.dart';
 import 'accettazione.dart';
 import 'campo_collegamenti.dart';
@@ -34,14 +34,14 @@ Future<void> aggiungi(BuildContext context, int? cartella) async {
       (
         'schedaCliente',
         iconaSettore(modelloScelto?.icona ?? 'lavoro'),
-        '${modelloScelto?.nomeScheda ?? 'Scheda lavori'} di un cliente${titoloMezzo == 'Vettura' ? ' (scegli la vettura)' : ''}',
+        '$nomeSchede di un cliente${titoloMezzo == 'Vettura' ? ' (scegli la vettura)' : ''}',
       ),
     ('nota', Icons.sticky_note_2_rounded, 'Nota'),
     ('lista', Icons.checklist_rounded, 'Lista'),
     (
       'scheda',
       cartella == null ? Icons.handyman_rounded : iconaSettore(modelloScelto?.icona ?? 'lavoro'),
-      '${modelloScelto?.nomeScheda ?? 'Scheda lavori'} ${cartella == null ? 'senza cliente' : '(righe, totale, PDF)'}',
+      '$nomeSchede ${cartella == null ? 'senza cliente' : '(righe, totale, PDF)'}',
     ),
     ('conto', Icons.receipt_long_rounded, 'Conto da incassare (fattura e pagamenti)'),
     if (cartella == null) ('cliente', Icons.person_add_rounded, 'Cliente (la sua cartella)'),
@@ -70,7 +70,7 @@ Future<void> aggiungi(BuildContext context, int? cartella) async {
       if (m == null || !context.mounted) return;
       final c = await Navigator.of(context)
           .push(MaterialPageRoute<Cartella>(builder: (_) => SchermataScegliCliente(m.nomeScheda)));
-      if (c != null && context.mounted) await nuovaSchedaIn(context, c.id);
+      if (c != null && context.mounted) await nuovaSchedaIn(context, c.id, modello: m);
     case 'conto':
       await nuovaNota(context, lista: false, conto: true, cartella: cartella);
     case 'cliente':
@@ -92,8 +92,8 @@ Future<void> aggiungi(BuildContext context, int? cartella) async {
   }
 }
 
-/// Una scheda dei lavori nuova in una cartella (null = nessuna).
-Future<void> nuovaSchedaIn(BuildContext context, int? cartella) async {
+/// Una scheda dei lavori nuova in una cartella (null = nessuna). [modello] = già scelto, altrimenti si chiede.
+Future<void> nuovaSchedaIn(BuildContext context, int? cartella, {Modello? modello}) async {
   final cliente = clienteDi(cartella);
   // dal cliente: si può partire da una sua accettazione (stesso numero, stessa vettura, lavori richiesti)
   // o da una vettura del suo archivio (i suoi dati già scritti, i km da scrivere)
@@ -109,16 +109,16 @@ Future<void> nuovaSchedaIn(BuildContext context, int? cartella) async {
     ]);
     if (k == null || !context.mounted) return;
     if (k.startsWith('a')) {
-      await schedaDaAccettazione(context, da[int.parse(k.substring(1))].$1, dove: cartella);
+      await schedaDaAccettazione(context, da[int.parse(k.substring(1))].$1, dove: cartella, modello: modello);
       return;
     }
     if (k.startsWith('m')) {
-      final m = await modelloPerNuova(context);
+      final m = modello ?? await modelloPerNuova(context);
       if (m != null && context.mounted) await schedaDaMezzo(context, cliente!, mezzi[int.parse(k.substring(1))], m, dove: cartella);
       return;
     }
   }
-  final m = await modelloPerNuova(context);
+  final m = modello ?? await modelloPerNuova(context);
   if (m != null && context.mounted) await nuovaNota(context, lista: false, scheda: m, cartella: cartella);
 }
 

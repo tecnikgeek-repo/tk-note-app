@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tknote/dati/archivio.dart';
 import 'package:tknote/dati/modelli.dart';
+import 'package:tknote/dati/scheda.dart';
 import 'package:tknote/dati/sincronizzazione.dart';
 
 import 'dati_test.dart';
@@ -161,6 +162,47 @@ void main() {
     due.a.notaAperta = null;
     await due.sync();
     expect(due.a.note.single.testo, 'b');
+  });
+
+  test('schede preferite: passano, si cambiano, si eliminano e stanno nella copia di sicurezza', () async {
+    Modello m(String nome, List<String> campi) =>
+        Modello(id: '', settore: nome, nomeScheda: nome, campi: campi, colonne: ['Codice', 'Descrizione']);
+    await uno.a.salvaPreferita(m('Manutenzione auto', ['Targa', 'Km', 'Gomme']));
+    final att = await uno.a.salvaPreferita(m('Manutenzione attrezzatura', ['Macchina', 'Matricola']));
+    await uno.sync();
+    await due.sync();
+    expect(due.a.preferite.map((x) => x.nomeScheda), ['Manutenzione attrezzatura', 'Manutenzione auto']);
+    expect(due.a.preferite.last.campi, ['Targa', 'Km', 'Gomme']);
+    // stesso nome = si aggiorna quella, non se ne aggiunge un'altra
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    await due.a.salvaPreferita(m('manutenzione AUTO', ['Targa']));
+    expect(due.a.preferite, hasLength(2));
+    await due.sync();
+    await uno.sync();
+    expect(uno.a.preferite.last.campi, ['Targa']);
+    // restano riaprendo l'app e nella copia di sicurezza
+    await uno.a.ricarica();
+    expect(uno.a.preferite, hasLength(2));
+    final zip = File('${Directory.systemTemp.createTempSync('tkcopia').path}/c.zip');
+    await uno.a.creaCopia(zip);
+    // eliminata di qua, sparisce di là e non torna
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    await uno.a.eliminaPreferita(att.id);
+    for (final t in [uno, due, uno]) {
+      await t.sync();
+    }
+    expect(uno.a.preferite.single.campi, ['Targa']);
+    expect(due.a.preferite.single.campi, ['Targa']);
+    await uno.a.ripristinaCopia(zip);
+    expect(uno.a.preferite, hasLength(2));
+    await uno.sync();
+    await due.sync();
+    expect(due.a.preferite, hasLength(2));
+    // una versione di tk-note che non le conosce non le tocca
+    nuvola.file['dati-vecchio.json'] = utf8.encode(
+        '{"app":"tk-note","formato":1,"cartelle":[],"note":[],"documenti":[],"eliminati":{}}');
+    await due.sync();
+    expect(due.a.preferite, hasLength(2));
   });
 
   test('dati di una versione futura: non tocca niente', () async {

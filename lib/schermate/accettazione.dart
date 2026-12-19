@@ -283,12 +283,13 @@ List<(Nota, Scheda)> accettazioniDaLavorare(int cartella) => [
 /// La scheda dei lavori dall'accettazione: stesso numero, stessi dati della vettura, i lavori richiesti come righe.
 /// Se c'è già, si apre quella. [dove] = la cartella in cui nasce (es. la sottocartella aperta), altrimenti quella
 /// dell'accettazione.
-Future<void> schedaDaAccettazione(BuildContext context, Nota acc, {int? dove}) async {
+Future<void> schedaDaAccettazione(BuildContext context, Nota acc, {int? dove, Modello? modello}) async {
   final a = Scheda.daTesto(acc.testo);
   var n = schedaLavoriNumero(acc.cartella, a.numero);
   final nuova = n == null;
   if (n == null) {
-    final m = modelloScelto ?? modelli.first;
+    final m = modello ?? await modelloPerNuova(context);
+    if (m == null) return;
     final s = Scheda.daModello(m)..numero = a.numero;
     String chiave(String x) => x.toLowerCase().trim();
     for (final c in s.campi) {

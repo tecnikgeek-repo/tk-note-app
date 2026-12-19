@@ -155,8 +155,22 @@ Future<Modello?> scegliSettore(BuildContext context, {bool primoAvvio = false}) 
   return modelloScelto;
 }
 
-/// Il modello per una scheda nuova: quello del settore scelto, chiedendolo la prima volta.
-Future<Modello?> modelloPerNuova(BuildContext context) async => modelloScelto ?? await scegliSettore(context);
+/// Il modello per una scheda nuova: quello del settore scelto (chiedendolo la prima volta) o, se l'utente ha delle
+/// schede preferite, quella che sceglie.
+Future<Modello?> modelloPerNuova(BuildContext context) async {
+  final base = modelloScelto ?? await scegliSettore(context);
+  final mie = archivio.preferite;
+  if (base == null || mie.isEmpty || !context.mounted) return base;
+  final id = await scegli<String>(context, 'Quale scheda?', [
+    for (final m in mie) (m.id, Icons.star_rounded, m.nomeScheda),
+    ('', iconaSettore(base.icona), '${base.nomeScheda} (campi del settore)'),
+  ]);
+  return id == null ? null : mie.where((m) => m.id == id).firstOrNull ?? base;
+}
+
+/// Come chiamare le schede nei menu: col nome del settore o, quando c'è da scegliere, in generale.
+String get nomeSchede =>
+    archivio.preferite.isEmpty ? modelloScelto?.nomeScheda ?? 'Scheda lavori' : 'Scheda lavori';
 
 // ───────────────────────── pannello della scheda ─────────────────────────
 
@@ -677,12 +691,13 @@ class _PannelloSchedaState extends State<PannelloScheda> {
 // ───────────────────────── campi del settore ─────────────────────────
 
 /// Nome della scheda, campi della testata, colonne delle righe, nome della quantità.
-/// [perScheda]: si cambia la scheda aperta, con la possibilità di salvarlo anche per le prossime.
+/// [perScheda]: si cambia la scheda aperta, con la possibilità di salvarlo anche per le prossime o fra le preferite.
+/// [preferita]: si cambia o si crea una scheda preferita.
 class SchermataModello extends StatefulWidget {
-  const SchermataModello(this.modello, {super.key, this.nuovo = false, this.perScheda = false});
+  const SchermataModello(this.modello, {super.key, this.nuovo = false, this.perScheda = false, this.preferita = false});
 
   final Modello modello;
-  final bool nuovo, perScheda;
+  final bool nuovo, perScheda, preferita;
 
   @override
   State<SchermataModello> createState() => _SchermataModelloState();
@@ -693,7 +708,7 @@ class _SchermataModelloState extends State<SchermataModello> {
   late final _settore = TextEditingController(text: m.settore);
   late final _scheda = TextEditingController(text: m.nomeScheda);
   late final _quantita = TextEditingController(text: m.quantita);
-  bool _ancheProssime = false;
+  bool _ancheProssime = false, _fraPreferite = false;
 
   @override
   void dispose() {
@@ -736,16 +751,25 @@ class _SchermataModelloState extends State<SchermataModello> {
   }
 
   Future<void> _salva() async {
+    String pulito(TextEditingController c) => c.text.replaceAll(RegExp(r'[:|•\n]'), ' ').trim();
+    if (widget.preferita && pulito(_scheda).isEmpty) {
+      avviso(context, 'Scrivi il nome della scheda, es. Manutenzione auto.');
+      return;
+    }
     m
       ..settore = _settore.text.trim().isEmpty ? _scheda.text.trim() : _settore.text.trim()
-      ..nomeScheda = _scheda.text.replaceAll(RegExp(r'[:|•\n]'), ' ').trim().isEmpty
-          ? 'Scheda lavori'
-          : _scheda.text.trim()
-      ..quantita = _quantita.text.replaceAll(RegExp(r'[:|•\n]'), ' ').trim().isEmpty
-          ? 'Quantità'
-          : _quantita.text.trim();
+      ..nomeScheda = pulito(_scheda).isEmpty ? 'Scheda lavori' : pulito(_scheda)
+      ..quantita = pulito(_quantita).isEmpty ? 'Quantità' : pulito(_quantita);
     if (m.colonne.isEmpty) m.colonne.add('Descrizione');
-    if (!widget.perScheda || _ancheProssime) await salvaModello(m);
+    if (widget.preferita) {
+      await archivio.salvaPreferita(m);
+    } else if (!widget.perScheda || _ancheProssime) {
+      await salvaModello(m);
+    }
+    if (_fraPreferite) {
+      await archivio.salvaPreferita(m.copia(id: ''));
+      if (mounted) avviso(context, '«${m.nomeScheda}» è fra le preferite: la trovi quando aggiungi una scheda');
+    }
     if (mounted) Navigator.pop(context, m);
   }
 
@@ -812,7 +836,11 @@ class _SchermataModelloState extends State<SchermataModello> {
     body: Column(
       children: [
         Testata(
-          titolo: widget.nuovo ? 'Nuovo settore' : (widget.perScheda ? 'Campi della scheda' : 'Campi del settore'),
+          titolo: widget.preferita
+              ? (widget.nuovo ? 'Nuova preferita' : 'Scheda preferita')
+              : widget.nuovo
+              ? 'Nuovo settore'
+              : (widget.perScheda ? 'Campi della scheda' : 'Campi del settore'),
           logo: false,
           indietro: () => Navigator.maybePop(context),
           azioni: [AzioneTk(Icons.check_rounded, 'Salva', _salva)],
@@ -824,7 +852,7 @@ class _SchermataModelloState extends State<SchermataModello> {
               CardTk(
                 child: Column(
                   children: [
-                    if (!widget.perScheda) ...[
+                    if (!widget.perScheda && !widget.preferita) ...[
                       TextField(
                         controller: _settore,
                         textCapitalization: TextCapitalization.sentences,
@@ -864,14 +892,36 @@ class _SchermataModelloState extends State<SchermataModello> {
                 const SizedBox(height: 14),
                 CardTk(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  child: SwitchListTile(
-                    value: _ancheProssime,
-                    activeThumbColor: accento,
-                    onChanged: (v) => setState(() => _ancheProssime = v),
-                    title: const Text(
-                      'Usali anche per le prossime schede',
-                      style: TextStyle(color: navy, fontWeight: FontWeight.w700),
-                    ),
+                  child: Column(
+                    children: [
+                      SwitchListTile(
+                        value: _fraPreferite,
+                        activeThumbColor: accento,
+                        onChanged: (v) => setState(() => _fraPreferite = v),
+                        title: const Text(
+                          'Salvala fra le schede preferite',
+                          style: TextStyle(color: navy, fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: const Text(
+                          'Con il nome scritto in alto: la scegli quando aggiungi una scheda. '
+                          'Se c\'è già una preferita con questo nome, si aggiorna.',
+                          style: TextStyle(color: grigio500, fontSize: 12.5, height: 1.35),
+                        ),
+                      ),
+                      SwitchListTile(
+                        value: _ancheProssime,
+                        activeThumbColor: accento,
+                        onChanged: (v) => setState(() => _ancheProssime = v),
+                        title: const Text(
+                          'Usali come campi del settore',
+                          style: TextStyle(color: navy, fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: const Text(
+                          'Valgono per le prossime schede quando non scegli una preferita.',
+                          style: TextStyle(color: grigio500, fontSize: 12.5, height: 1.35),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -882,5 +932,100 @@ class _SchermataModelloState extends State<SchermataModello> {
         ),
       ],
     ),
+  );
+}
+
+// ───────────────────────── schede preferite ─────────────────────────
+
+/// Le schede salvate dall'utente col nome che vuole lui («Manutenzione auto», «Manutenzione attrezzatura»…).
+class SchermataPreferite extends StatelessWidget {
+  const SchermataPreferite({super.key});
+
+  Future<void> _nuova(BuildContext context) async {
+    // si parte dai campi del settore: di solito ne cambiano pochi
+    final m = (modelloScelto ?? modelli.first).copia(id: '')..nomeScheda = '';
+    await vai(context, SchermataModello(m, nuovo: true, preferita: true));
+  }
+
+  Future<void> _elimina(BuildContext context, Modello m) async {
+    if (await conferma(context, 'Eliminare «${m.nomeScheda}»?', 'Le schede già fatte restano come sono.', si: 'Elimina')) {
+      await archivio.eliminaPreferita(m.id);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: archivio,
+    builder: (context, _) {
+      final l = archivio.preferite;
+      return Scaffold(
+        backgroundColor: grigio50,
+        body: Column(
+          children: [
+            Testata(
+              titolo: 'Schede preferite',
+              logo: false,
+              indietro: () => Navigator.maybePop(context),
+              azioni: [AzioneTk(Icons.add_rounded, 'Aggiungi', () => _nuova(context))],
+            ),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(16, 14, 16, 30 + MediaQuery.of(context).padding.bottom),
+                children: [
+                  if (l.isEmpty)
+                    const StatoVuoto(
+                      Icons.star_rounded,
+                      'Le tue schede, con il nome che vuoi',
+                      'Salva i campi che usi di più, per esempio «Manutenzione auto» e «Manutenzione attrezzatura»: '
+                          'li scegli quando aggiungi una scheda, senza rifarli ogni volta',
+                    ),
+                  for (final m in l)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: CardTk(
+                        padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+                        onTap: () => vai(context, SchermataModello(m, preferita: true)),
+                        child: Row(
+                          children: [
+                            const IconaRiga(Icons.star_rounded, accento),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    m.nomeScheda,
+                                    style: const TextStyle(color: navy, fontSize: 15, fontWeight: FontWeight.w800),
+                                  ),
+                                  Text(
+                                    [...m.campi, ...m.colonne].join(' · '),
+                                    style: const TextStyle(color: grigio500, fontSize: 12.5, height: 1.35),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Elimina',
+                              onPressed: () => _elimina(context, m),
+                              icon: const Icon(Icons.delete_outline_rounded, size: 20, color: rosso),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  BottoneTk(
+                    testo: 'Aggiungi una scheda preferita',
+                    icona: Icons.add_rounded,
+                    chiaro: l.isNotEmpty,
+                    onTap: () => _nuova(context),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    },
   );
 }

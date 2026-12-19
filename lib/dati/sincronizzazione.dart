@@ -58,6 +58,7 @@ class Sincronizzatore {
       'cartelle': [for (final c in a.tutteCartelle) pulita(c.mappa)..['padre'] = cart(c.padre)],
       'note': [for (final n in a.tutteNote) pulita(n.mappa)..['cartella'] = cart(n.cartella)],
       'documenti': [for (final d in a.tuttiDocumenti) pulita(d.mappa)..['cartella'] = cart(d.cartella)],
+      'preferite': a.righePreferite,
       'eliminati': a.eliminati,
     };
   }
@@ -141,6 +142,8 @@ class Sincronizzatore {
         await a.eliminaRighe(o, quando, conContenuto: false);
       }
     }
+    // dopo gli eliminati: una scheda tolta di là non torna
+    await a.unisciPreferite(m['preferite'] as List?, tolti);
     bool morto(Map<String, Object?> r) => (a.eliminati[r['uid']] ?? -1) >= (r['agg'] as int);
     List<Map<String, Object?>> righe(String k) =>
         [for (final r in m[k] as List) (r as Map).cast<String, Object?>()].where((r) => !morto(r)).toList();
