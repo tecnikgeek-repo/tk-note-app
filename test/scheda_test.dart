@@ -52,7 +52,7 @@ void main() {
     expect(r.testo, t);
     expect(r.note, '', reason: 'la riga del totale non finisce nelle note');
     final m = s.riepilogo('Mario Rossi');
-    expect(m, contains('• 0986494 Pastiglie freni: 1 × 40,00 € − 10% = 36,00 € + IVA 22%'));
+    expect(m, contains('• 0986494 — Pastiglie freni: 1 × 40,00 € − 10% = 36,00 € + IVA 22%'));
     expect(m, contains('Imponibile: 48,50 €\nIVA: 7,92 €\n*Totale: 56,42 €*'));
     // una riga nuova prende l'IVA delle Impostazioni
     ivaRigheNuove = 22;
