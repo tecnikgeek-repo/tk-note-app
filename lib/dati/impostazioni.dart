@@ -110,6 +110,10 @@ class Impostazioni implements MemoriaCoppia {
     await _p.setString('intestazione', jsonEncode({for (final k in campiIntestazione) k: (i[k] ?? '').trim(), 'agg': agg}));
   }
 
+  /// L'IVA delle righe nuove delle schede lavori, in percentuale (0 = senza IVA).
+  double get ivaRighe => _p.getDouble('iva_righe') ?? 22;
+  Future<void> impostaIvaRighe(double v) => _p.setDouble('iva_righe', v);
+
   String get modelliPersonali => _p.getString('modelli_personali') ?? '[]';
   Future<void> impostaModelliPersonali(String v) => _p.setString('modelli_personali', v);
 

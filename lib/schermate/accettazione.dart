@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 
 import '../app.dart';
 import '../dati/campi_cliente.dart';
-import '../dati/conto.dart' show giornoScritto;
+import '../dati/conto.dart' show euro, giornoScritto;
 import '../dati/coppia.dart';
 import '../dati/modelli.dart';
 import '../dati/scheda.dart';
@@ -141,6 +141,14 @@ List<(Nota, Scheda)> lavoriSulMezzo(Cartella c, List<Campo> mezzo) {
         if (Scheda.daTesto(n.testo) case final s when s.campi.any((x) => norma(x.valore) == k)) (n, s),
   ]..sort((a, b) => b.$2.data.compareTo(a.$2.data));
 }
+
+/// Lo storico del cliente: tutte le schede dei lavori (non le accettazioni) della sua cartella e delle sottocartelle,
+/// dalla più recente. Quelle nel cestino no.
+List<(Nota, Scheda)> lavoriDelCliente(int cliente) => [
+  for (final n in archivio.tutteNote)
+    if (n.scheda && n.cestinata == 0 && radiceCliente(n.cartella) == cliente)
+      if (Scheda.daTesto(n.testo) case final s when !s.accettazione) (n, s),
+]..sort((a, b) => b.$2.data.compareTo(a.$2.data));
 
 /// Le accettazioni (anche quelle nel cestino: un numero già usato non si riusa).
 List<(Nota, Scheda)> accettazioni() => [
@@ -311,6 +319,8 @@ Future<void> schedaDaAccettazione(BuildContext context, Nota acc, {int? dove, Mo
           ],
           quantita: r.quantita,
           prezzo: r.prezzo,
+          sconto: r.sconto,
+          iva: r.iva > 0 ? r.iva : ivaRigheNuove,
         ),
     ];
     // i lavori scritti in una colonna che la scheda non ha: nella prima, per non perderli
@@ -1028,4 +1038,109 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
       ),
     );
   }
+}
+
+/// Lo storico dei lavori di un cliente: ogni scheda con data, vettura e totale, e il totale di tutte.
+class SchermataStorico extends StatelessWidget {
+  const SchermataStorico(this.cliente, {super.key});
+
+  final int cliente;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: archivio,
+    builder: (context, _) {
+      final c = archivio.cartella(cliente);
+      final l = lavoriDelCliente(cliente);
+      final totale = l.fold(0, (a, x) => a + x.$2.totale);
+      return Scaffold(
+        backgroundColor: grigio50,
+        body: Column(
+          children: [
+            Testata(
+              titolo: 'Storico lavori',
+              sottotitolo: c?.nome,
+              logo: false,
+              indietro: () => Navigator.maybePop(context),
+            ),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(14, 14, 14, 30 + MediaQuery.of(context).padding.bottom),
+                children: [
+                  if (l.isEmpty)
+                    const StatoVuoto(
+                      Icons.history_rounded,
+                      'Ancora nessun lavoro',
+                      'Qui trovi tutte le schede dei lavori fatte per questo cliente, con il totale',
+                    )
+                  else ...[
+                    CardTk(
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              l.length == 1 ? '1 lavoro' : '${l.length} lavori',
+                              style: const TextStyle(color: grigio500, fontSize: 14, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          const Text(
+                            'TOTALE  ',
+                            style: TextStyle(color: grigio500, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: .6),
+                          ),
+                          Text(
+                            euro(totale),
+                            style: const TextStyle(color: navy, fontSize: 24, fontWeight: FontWeight.w900),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    for (final (n, s) in l)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: CardTk(
+                          padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+                          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SchermataNota(n))),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      [giornoScritto(s.data), s.titolo, s.oggetto].where((x) => x.trim().isNotEmpty).join(' · '),
+                                      style: const TextStyle(color: navy, fontSize: 14.5, fontWeight: FontWeight.w800),
+                                    ),
+                                    if (s.righe.any((r) => !r.vuota))
+                                      Text(
+                                        s.righe
+                                            .where((r) => !r.vuota)
+                                            .map((r) => r.testi.where((t) => t.trim().isNotEmpty).join(' '))
+                                            .join(', '),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(color: grigio500, fontSize: 13),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                euro(s.totale),
+                                style: const TextStyle(color: navy, fontSize: 15, fontWeight: FontWeight.w800),
+                              ),
+                              const Icon(Icons.chevron_right_rounded, color: grigio500),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
 }

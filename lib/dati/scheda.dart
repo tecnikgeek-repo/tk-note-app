@@ -14,13 +14,16 @@
 //
 //   Righe: Codice | Descrizione | Quantità | Prezzo
 //   • 0451103 | Filtro olio | 1 | 12,50 € → 12,50 €
+//   • 0986494 | Pastiglie freni | 1 | 40,00 € → 36,00 € · sconto 10% · IVA 22%
 //
-//   Totale: 12,50 €
+//   Totale: 56,42 € (imponibile 48,50 €, IVA 7,92 €)
 //
 //   Note:
 //   testo libero
 //
 // Le ultime due colonne sono sempre quantità e prezzo; l'importo e il totale si ricalcolano sempre.
+// Sconto e IVA della riga stanno dopo la freccia (le versioni vecchie li saltano): l'importo è quello scontato,
+// senza IVA; il totale è imponibile più IVA. Senza IVA e senza sconto tutto resta come prima.
 // La scheda porta con sé i nomi dei suoi campi: cambiare settore dopo non rovina quelle già fatte.
 import 'dart:convert';
 
@@ -31,8 +34,15 @@ class Campo {
   String nome, valore;
 }
 
+/// L'IVA delle righe nuove (Impostazioni, di serie 22%). Le righe rilette da una scheda hanno la loro.
+double ivaRigheNuove = 0;
+
 class RigaScheda {
-  RigaScheda({List<String>? testi, this.quantita = '1', this.prezzo = 0}) : testi = testi ?? [];
+  RigaScheda({List<String>? testi, this.quantita = '1', this.prezzo = 0, this.sconto = 0, this.iva = 0})
+    : testi = testi ?? [];
+
+  /// Una riga vuota da compilare, con l'IVA delle righe nuove.
+  factory RigaScheda.nuova(int colonne) => RigaScheda(testi: List.filled(colonne, ''), iva: ivaRigheNuove);
 
   /// Un testo per ogni colonna libera (Codice, Descrizione…).
   List<String> testi;
@@ -40,11 +50,17 @@ class RigaScheda {
   /// Scritta come la scrive l'utente: «1», «2,5», «0,5».
   String quantita;
 
-  /// Prezzo unitario in centesimi.
+  /// Prezzo unitario in centesimi, senza IVA.
   int prezzo;
 
+  /// Sconto e IVA in percentuale (10 = 10%).
+  double sconto, iva;
+
   double get quante => numeroDa(quantita) ?? 0;
-  int get importo => (prezzo * quante).round();
+
+  /// Quantità per prezzo, meno lo sconto: senza IVA.
+  int get importo => (prezzo * quante * (1 - sconto.clamp(0, 100) / 100)).round();
+  int get importoIva => (importo * iva / 100).round();
   bool get vuota => testi.every((t) => t.trim().isEmpty) && prezzo == 0;
 }
 
@@ -105,10 +121,18 @@ class Scheda {
     campi: [for (final c in m.campi) Campo(c)],
     colonne: [...m.colonne],
     nomeQuantita: m.quantita,
-    righe: [RigaScheda(testi: List.filled(m.colonne.length, ''))],
+    righe: [RigaScheda.nuova(m.colonne.length)],
   );
 
-  int get totale => righe.fold(0, (a, r) => a + r.importo);
+  int get imponibile => righe.fold(0, (a, r) => a + r.importo);
+  int get iva => righe.fold(0, (a, r) => a + r.importoIva);
+
+  /// Imponibile più IVA.
+  int get totale => imponibile + iva;
+
+  /// Con IVA o sconto in qualche riga: si mostrano le colonne e il totale diviso.
+  bool get conIva => righe.any((r) => !r.vuota && r.iva > 0);
+  bool get conSconto => righe.any((r) => !r.vuota && r.sconto > 0);
 
   /// Scheda nata da «Nuova accettazione»: nel PDF c'è lo spazio per la firma del cliente.
   bool get accettazione => nome.trim().toLowerCase().startsWith('accettazione');
@@ -125,7 +149,12 @@ class Scheda {
   static String _pulito(String s) => s.replaceAll('\n', ' ').replaceAll('|', '/').trim();
 
   String _riga(RigaScheda r) =>
-      '• ${[for (var i = 0; i < colonne.length; i++) _pulito(i < r.testi.length ? r.testi[i] : ''), _pulito(r.quantita), euro(r.prezzo)].join(' | ')} → ${euro(r.importo)}';
+      '• ${[for (var i = 0; i < colonne.length; i++) _pulito(i < r.testi.length ? r.testi[i] : ''), _pulito(r.quantita), euro(r.prezzo)].join(' | ')} → ${euro(r.importo)}'
+      '${r.sconto > 0 ? ' · sconto ${numeroScritto(r.sconto)}%' : ''}${r.iva > 0 ? ' · IVA ${numeroScritto(r.iva)}%' : ''}';
+
+  /// «Totale: 56,42 € (imponibile 48,50 €, IVA 7,92 €)»; senza IVA solo il totale.
+  String get rigaTotale =>
+      'Totale: ${euro(totale)}${iva > 0 ? ' (imponibile ${euro(imponibile)}, IVA ${euro(iva)})' : ''}';
 
   String get testo {
     final b = StringBuffer()
@@ -143,7 +172,7 @@ class Scheda {
     }
     b
       ..writeln()
-      ..write('Totale: ${euro(totale)}');
+      ..write(rigaTotale);
     if (note.trim().isNotEmpty) {
       b
         ..writeln()
@@ -166,12 +195,17 @@ class Scheda {
     b.writeln();
     for (final r in righe.where((r) => !r.vuota)) {
       final testi = r.testi.where((t) => t.trim().isNotEmpty).join(' — ');
-      final q = r.quante == 1 ? '' : '${numeroScritto(r.quante)} × ${euro(r.prezzo)} = ';
-      b.writeln('• $testi: $q${euro(r.importo)}');
+      final q = r.quante == 1 && r.sconto == 0 ? '' : '${numeroScritto(r.quante)} × ${euro(r.prezzo)}'
+          '${r.sconto > 0 ? ' − ${numeroScritto(r.sconto)}%' : ''} = ';
+      b.writeln('• $testi: $q${euro(r.importo)}${r.iva > 0 ? ' + IVA ${numeroScritto(r.iva)}%' : ''}');
     }
-    b
-      ..writeln()
-      ..write('*Totale: ${euro(totale)}*');
+    b.writeln();
+    if (iva > 0) {
+      b
+        ..writeln('Imponibile: ${euro(imponibile)}')
+        ..writeln('IVA: ${euro(iva)}');
+    }
+    b.write('*Totale: ${euro(totale)}*');
     if (note.trim().isNotEmpty) {
       b
         ..writeln()
@@ -223,7 +257,10 @@ class Scheda {
       } else if (r.trimLeft().startsWith('•')) {
         var corpo = r.trimLeft().substring(1);
         final freccia = corpo.lastIndexOf('→');
+        final dopo = freccia >= 0 ? corpo.substring(freccia) : '';
         if (freccia >= 0) corpo = corpo.substring(0, freccia);
+        double perCento(String nome) =>
+            numeroDa(RegExp('$nome\\s+([\\d.,]+)\\s*%', caseSensitive: false).firstMatch(dopo)?[1] ?? '') ?? 0;
         final pezzi = corpo.split('|').map((x) => x.trim()).toList();
         if (pezzi.length >= 2) {
           final prezzo = centesimiDa(pezzi.last) ?? 0;
@@ -233,7 +270,13 @@ class Scheda {
             testi.add('');
           }
           s.righe.add(
-            RigaScheda(testi: testi.take(s.colonne.length).toList(), quantita: q.isEmpty ? '1' : q, prezzo: prezzo),
+            RigaScheda(
+              testi: testi.take(s.colonne.length).toList(),
+              quantita: q.isEmpty ? '1' : q,
+              prezzo: prezzo,
+              sconto: perCento('sconto'),
+              iva: perCento('iva'),
+            ),
           );
         }
       } else if (basso.startsWith('totale:')) {
@@ -247,7 +290,7 @@ class Scheda {
     s.note = note.join('\n').trim();
     if (s.colonne.isEmpty) s.colonne = ['Descrizione'];
     if (s.nome.isEmpty) s.nome = 'Scheda lavori';
-    if (s.righe.isEmpty) s.righe.add(RigaScheda(testi: List.filled(s.colonne.length, '')));
+    if (s.righe.isEmpty) s.righe.add(RigaScheda.nuova(s.colonne.length));
     return s;
   }
 }

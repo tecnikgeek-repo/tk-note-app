@@ -218,10 +218,12 @@ class _Riga {
   _Riga(this.r, int colonne)
     : testi = [for (var i = 0; i < colonne; i++) TextEditingController(text: i < r.testi.length ? r.testi[i] : '')],
       quantita = TextEditingController(text: r.quantita),
-      prezzo = TextEditingController(text: importoNelCampo(r.prezzo));
+      prezzo = TextEditingController(text: importoNelCampo(r.prezzo)),
+      sconto = TextEditingController(text: r.sconto > 0 ? numeroScritto(r.sconto) : ''),
+      iva = TextEditingController(text: r.iva > 0 ? numeroScritto(r.iva) : '');
   final RigaScheda r;
   final List<TextEditingController> testi;
-  final TextEditingController quantita, prezzo;
+  final TextEditingController quantita, prezzo, sconto, iva;
   String? errore;
 
   void chiudi() {
@@ -230,6 +232,8 @@ class _Riga {
     }
     quantita.dispose();
     prezzo.dispose();
+    sconto.dispose();
+    iva.dispose();
   }
 }
 
@@ -268,7 +272,7 @@ class _PannelloSchedaState extends State<PannelloScheda> {
   }
 
   void _aggiungiRiga() {
-    final r = RigaScheda(testi: List.filled(s.colonne.length, ''));
+    final r = RigaScheda.nuova(s.colonne.length);
     s.righe.add(r);
     _righe.add(_Riga(r, s.colonne.length));
     _cambiato();
@@ -287,7 +291,7 @@ class _PannelloSchedaState extends State<PannelloScheda> {
     s.righe.remove(r.r);
     _righe.remove(r);
     if (s.righe.isEmpty) {
-      final nuova = RigaScheda(testi: List.filled(s.colonne.length, ''));
+      final nuova = RigaScheda.nuova(s.colonne.length);
       s.righe.add(nuova);
       _righe.add(_Riga(nuova, s.colonne.length));
     }
@@ -527,7 +531,15 @@ class _PannelloSchedaState extends State<PannelloScheda> {
         BottoneTk(testo: 'Aggiungi una riga', icona: Icons.add_rounded, chiaro: true, onTap: _aggiungiRiga),
         const SizedBox(height: 14),
         CardTk(
-          child: Row(
+          child: Column(
+            children: [
+              // con l'IVA: prima l'imponibile e l'IVA, poi il totale da pagare
+              if (s.iva > 0) ...[
+                _rigaConto('Imponibile', s.imponibile),
+                _rigaConto('IVA', s.iva),
+                const Divider(height: 18),
+              ],
+              Row(
             children: [
               const Text(
                 'TOTALE',
@@ -544,6 +556,8 @@ class _PannelloSchedaState extends State<PannelloScheda> {
                   ),
                 ),
               ),
+            ],
+          ),
             ],
           ),
         ),
@@ -599,6 +613,17 @@ class _PannelloSchedaState extends State<PannelloScheda> {
       ],
     );
   }
+
+  Widget _rigaConto(String nome, int c) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 2),
+    child: Row(
+      children: [
+        Text(nome, style: const TextStyle(color: grigio500, fontSize: 14, fontWeight: FontWeight.w700)),
+        const Spacer(),
+        Text(euro(c), style: const TextStyle(color: navy, fontSize: 15, fontWeight: FontWeight.w800)),
+      ],
+    ),
+  );
 
   Widget _cartaRiga(_Riga r) {
     InputDecoration dec(String l, {String? errore}) => InputDecoration(labelText: l, isDense: true, errorText: errore);
@@ -668,6 +693,36 @@ class _PannelloSchedaState extends State<PannelloScheda> {
               ),
             ],
           ),
+          const SizedBox(height: 8),
+          // sconto e IVA in percentuale; vuoto = niente
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: r.sconto,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  onChanged: (t) {
+                    r.r.sconto = (numeroDa(t) ?? 0).clamp(0, 100).toDouble();
+                    _cambiato();
+                  },
+                  decoration: dec('Sconto %'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: r.iva,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  onChanged: (t) {
+                    r.r.iva = (numeroDa(t) ?? 0).clamp(0, 100).toDouble();
+                    _cambiato();
+                  },
+                  decoration: dec('IVA %'),
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 6),
           Row(
             children: [
@@ -680,6 +735,11 @@ class _PannelloSchedaState extends State<PannelloScheda> {
                 euro(r.r.importo),
                 style: const TextStyle(color: navy, fontSize: 15, fontWeight: FontWeight.w800),
               ),
+              if (r.r.iva > 0)
+                Text(
+                  '  + IVA ${euro(r.r.importoIva)}',
+                  style: const TextStyle(color: grigio500, fontSize: 12.5, fontWeight: FontWeight.w700),
+                ),
             ],
           ),
         ],

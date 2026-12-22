@@ -315,6 +315,17 @@ class _SchermataImpostazioniState extends State<SchermataImpostazioni> {
                     await vai(context, SchermataModello(m));
                     _ridisegna();
                   }),
+                  _voce(Icons.percent_rounded, 'IVA sulle righe nuove: ${numeroScritto(impostazioni.ivaRighe)}%',
+                      'Si può cambiare in ogni riga, come lo sconto', () async {
+                    final v = await scegli<double>(context, 'IVA sulle righe nuove', [
+                      for (final x in const [22.0, 10.0, 5.0, 4.0, 0.0])
+                        (x, Icons.percent_rounded, x == 0 ? 'Senza IVA' : '${numeroScritto(x)}%'),
+                    ], attuale: impostazioni.ivaRighe);
+                    if (v == null) return;
+                    await impostazioni.impostaIvaRighe(v);
+                    ivaRigheNuove = v;
+                    _ridisegna();
+                  }),
                   _voce(Icons.star_rounded, 'Schede preferite',
                       archivio.preferite.isEmpty
                           ? 'I tuoi campi, salvati con il nome che vuoi'

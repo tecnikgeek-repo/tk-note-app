@@ -185,6 +185,29 @@ void main() {
       expect(find.textContaining('Cambio olio e filtri'), findsOneWidget);
     });
     await _scatta(t, const SchermataAttivita(), '17-attivita');
+    // sconto e IVA nelle righe, poi lo storico dei lavori del cliente col totale
+    final conIva = Scheda.daModello(modelliPronti.firstWhere((m) => m.id == 'auto'))
+      ..data = DateTime(2026, 12, 22)
+      ..campi = [Campo('Targa', 'AB123CD'), Campo('Modello', 'Fiat Panda'), Campo('Km', '126.500')]
+      ..righe = [
+        RigaScheda(testi: ['0986494', 'Pastiglie freni anteriori'], prezzo: 4000, sconto: 10, iva: 22),
+        RigaScheda(testi: ['', 'Manodopera'], quantita: '1,5', prezzo: 3500, iva: 22),
+      ];
+    t.view.physicalSize = const Size(390, 1700);
+    await _scatta(t, SchermataNota(Nota(scheda: true, testo: conIva.testo, cartella: cliente.id)), '28-sconto-iva');
+    t.view.physicalSize = const Size(390, 844);
+    await t.runAsync(() async {
+      await archivio.salvaNota(Nota(scheda: true, testo: conIva.testo, cartella: cliente.id));
+      final pdf = await pdfDaScheda(conIva, cliente: 'Bar Esempio', contatti: ['000 0000000']);
+      File('build/anteprime/28b-sconto-iva.pdf').writeAsBytesSync(pdf);
+    });
+    expect(lavoriDelCliente(cliente.id).length, 2);
+    await _scatta(t, SchermataCartella(cliente.id), '29-cliente-storico', prima: () async {
+      expect(find.text('Storico lavori (2)'), findsOneWidget);
+    });
+    await _scatta(t, SchermataStorico(cliente.id), '30-storico', prima: () async {
+      expect(find.text(euro(8500 + conIva.totale)), findsOneWidget);
+    });
     // schede preferite: si salvano dai campi di una scheda, si scelgono quando se ne aggiunge una
     await _scatta(t, const SchermataPreferite(), '23-preferite-vuote');
     final auto = Modello.leggi(Modello.scrivi([modelliPronti.firstWhere((m) => m.id == 'auto')])).single;

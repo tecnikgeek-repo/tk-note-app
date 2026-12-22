@@ -18,6 +18,7 @@ import 'dati/coppia.dart';
 import 'dati/database.dart';
 import 'dati/drive.dart';
 import 'dati/impostazioni.dart';
+import 'dati/scheda.dart' show ivaRigheNuove;
 import 'dati/promemoria.dart';
 import 'dati/riquadri.dart';
 import 'schermate/comuni.dart';
@@ -91,6 +92,7 @@ Future<void> _inizializza() async {
   } catch (_) {}
   await initializeDateFormatting('it_IT');
   impostazioni = await Impostazioni.carica();
+  ivaRigheNuove = impostazioni.ivaRighe;
   archivio = Archivio(await apriDatabase(percorso: Platform.isIOS ? '${supporto.path}/$nomeDatabase' : null), Directory('${supporto.path}/documenti'));
   if (Platform.isIOS) {
     archivio.cartellaAperti = Directory('${(await getApplicationDocumentsDirectory()).path}/Documenti aperti');

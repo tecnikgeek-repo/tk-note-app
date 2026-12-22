@@ -5,7 +5,7 @@ import 'package:share_plus/share_plus.dart';
 import '../app.dart';
 import '../dati/formati.dart';
 import '../dati/collegamenti.dart';
-import '../dati/conto.dart' show giornoScritto;
+import '../dati/conto.dart' show euro, giornoScritto;
 import '../dati/modelli.dart';
 import '../dati/campi_cliente.dart' show leggiMezzi, nomeMezzo;
 import '../dati/scheda.dart' show Campo, Modello, Scheda;
@@ -366,6 +366,23 @@ class SchermataCartella extends StatelessWidget {
                         const Icon(Icons.chevron_right_rounded, color: grigio500),
                       ]),
                     ),
+                    const SizedBox(height: 10),
+                    // lo storico: tutte le schede dei lavori del cliente con il totale
+                    if (lavoriDelCliente(cli.id) case final l when l.isNotEmpty)
+                      CardTk(
+                        onTap: () => vai(context, SchermataStorico(cli.id)),
+                        child: Row(children: [
+                          const Icon(Icons.history_rounded, color: accento),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text('Storico lavori (${l.length})',
+                                style: const TextStyle(color: navy, fontSize: 15, fontWeight: FontWeight.w800)),
+                          ),
+                          Text(euro(l.fold(0, (a, x) => a + x.$2.totale)),
+                              style: const TextStyle(color: navy, fontSize: 15, fontWeight: FontWeight.w800)),
+                          const Icon(Icons.chevron_right_rounded, color: grigio500),
+                        ]),
+                      ),
                     const SizedBox(height: 16),
                   ],
                   PulsantePreventivo(c),

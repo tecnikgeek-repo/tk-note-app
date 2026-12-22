@@ -166,7 +166,11 @@ Future<Uint8List> pdfDaScheda(Scheda s,
   final acc = s.accettazione;
   final vuote = acc ? (righe.length < 12 ? 15 - righe.length : 3) : 0;
   final soldi = !acc || s.totale > 0;
+  // sconto e IVA solo se qualche riga li ha: le schede di sempre restano come prima
+  final conSconto = s.conSconto, conIva = s.conIva;
+  final extra = (conSconto ? 1 : 0) + (conIva ? 1 : 0);
   String prezzo(int c) => acc && c == 0 ? '' : euro(c);
+  String perCento(double x) => x > 0 ? '${numeroScritto(x)}%' : '';
   pw.Widget cella(String t, {bool grassetto = false, bool destra = false, PdfColor? colore}) => pw.Padding(
         padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 4),
         child: pw.Text(t,
@@ -242,13 +246,17 @@ Future<Uint8List> pdfDaScheda(Scheda s,
                 : 2),
           s.colonne.length: const pw.FlexColumnWidth(1.2),
           s.colonne.length + 1: const pw.FlexColumnWidth(1.8),
-          s.colonne.length + 2: const pw.FlexColumnWidth(1.9),
+          s.colonne.length + 2: pw.FlexColumnWidth(extra > 0 ? 1.1 : 1.9),
+          if (extra > 1) s.colonne.length + 3: const pw.FlexColumnWidth(1.1),
+          s.colonne.length + 2 + extra: const pw.FlexColumnWidth(1.9),
         },
         children: [
           pw.TableRow(decoration: pw.BoxDecoration(color: chiaro), children: [
             for (final c in s.colonne) cella(c, grassetto: true),
             cella(s.nomeQuantita, grassetto: true, destra: true),
             cella('Prezzo', grassetto: true, destra: true),
+            if (conSconto) cella('Sconto', grassetto: true, destra: true),
+            if (conIva) cella('IVA', grassetto: true, destra: true),
             cella('Importo', grassetto: true, destra: true),
           ]),
           for (final r in righe)
@@ -256,15 +264,29 @@ Future<Uint8List> pdfDaScheda(Scheda s,
               for (var k = 0; k < s.colonne.length; k++) cella(k < r.testi.length ? r.testi[k] : ''),
               cella(numeroScritto(r.quante), destra: true),
               cella(prezzo(r.prezzo), destra: true),
+              if (conSconto) cella(perCento(r.sconto), destra: true),
+              if (conIva) cella(perCento(r.iva), destra: true),
               cella(prezzo(r.importo), destra: true),
             ]),
           for (var i = 0; i < vuote; i++)
             pw.TableRow(children: [
-              for (var k = 0; k < s.colonne.length + 3; k++) pw.SizedBox(height: 22),
+              for (var k = 0; k < s.colonne.length + 3 + extra; k++) pw.SizedBox(height: 22),
             ]),
         ],
       ),
       pw.SizedBox(height: 10),
+      if (soldi && s.iva > 0)
+        pw.Align(
+          alignment: pw.Alignment.centerRight,
+          child: pw.Padding(
+            padding: const pw.EdgeInsets.only(right: 14, bottom: 6),
+            child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
+              pw.Text('Imponibile  ${euro(s.imponibile)}', style: const pw.TextStyle(fontSize: 10.5)),
+              pw.SizedBox(height: 2),
+              pw.Text('IVA  ${euro(s.iva)}', style: const pw.TextStyle(fontSize: 10.5)),
+            ]),
+          ),
+        ),
       pw.Align(
         alignment: pw.Alignment.centerRight,
         child: pw.Container(

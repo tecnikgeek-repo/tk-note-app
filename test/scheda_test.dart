@@ -31,6 +31,35 @@ void main() {
     expect(r.testo, t);
   });
 
+  test('sconto e IVA: importo scontato, totale con l\'IVA, riletti uguali', () {
+    final s = Scheda.daModello(modelliPronti.firstWhere((m) => m.id == 'auto'))..data = DateTime(2026, 12, 22);
+    s.righe[0]
+      ..testi = ['0451103', 'Filtro olio']
+      ..prezzo = 1250;
+    s.righe.add(RigaScheda(testi: ['0986494', 'Pastiglie freni'], prezzo: 4000, sconto: 10, iva: 22));
+    expect(s.righe[1].importo, 3600);
+    expect(s.righe[1].importoIva, 792);
+    expect(s.imponibile, 4850);
+    expect(s.iva, 792);
+    expect(s.totale, 5642);
+    final t = s.testo;
+    expect(t, contains('• 0986494 | Pastiglie freni | 1 | 40,00 € → 36,00 € · sconto 10% · IVA 22%'));
+    expect(t, contains('• 0451103 | Filtro olio | 1 | 12,50 € → 12,50 €\n'));
+    expect(t, contains('Totale: 56,42 € (imponibile 48,50 €, IVA 7,92 €)'));
+    final r = Scheda.daTesto(t);
+    expect([for (final x in r.righe) (x.sconto, x.iva)], [(0.0, 0.0), (10.0, 22.0)]);
+    expect(r.totale, 5642);
+    expect(r.testo, t);
+    expect(r.note, '', reason: 'la riga del totale non finisce nelle note');
+    final m = s.riepilogo('Mario Rossi');
+    expect(m, contains('• 0986494 Pastiglie freni: 1 × 40,00 € − 10% = 36,00 € + IVA 22%'));
+    expect(m, contains('Imponibile: 48,50 €\nIVA: 7,92 €\n*Totale: 56,42 €*'));
+    // una riga nuova prende l'IVA delle Impostazioni
+    ivaRigheNuove = 22;
+    expect(RigaScheda.nuova(2).iva, 22);
+    ivaRigheNuove = 0;
+  });
+
   test('una scheda vuota resta una scheda', () {
     final s = Scheda.daModello(modelliPronti.first);
     final r = Scheda.daTesto(s.testo);
