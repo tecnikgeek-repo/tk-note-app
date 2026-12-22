@@ -207,6 +207,13 @@ void main() {
     });
     await _scatta(t, SchermataStorico(cliente.id), '30-storico', prima: () async {
       expect(find.text(euro(8500 + conIva.totale)), findsOneWidget);
+      expect(find.text('Manda al cliente'), findsOneWidget);
+      expect(find.text('Stampa lo storico'), findsOneWidget);
+    });
+    await t.runAsync(() async {
+      final pdf = await pdfStorico([for (final (_, s) in lavoriDelCliente(cliente.id)) s],
+          cliente: 'Bar Esempio', contatti: ['000 0000000']);
+      File('build/anteprime/30b-storico.pdf').writeAsBytesSync(pdf);
     });
     // schede preferite: si salvano dai campi di una scheda, si scelgono quando se ne aggiunge una
     await _scatta(t, const SchermataPreferite(), '23-preferite-vuote');

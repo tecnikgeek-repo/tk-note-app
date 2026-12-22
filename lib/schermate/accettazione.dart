@@ -4,7 +4,12 @@
 // Il cliente passa da solo in tk-clienti con la rubrica della coppia (dati compresi).
 // Ogni accettazione ha il suo numero: uno nuovo = un'accettazione (e un PDF) in più; lo stesso numero = la stessa
 // accettazione corretta, il PDF si sovrascrive. Dall'accettazione nasce la scheda dei lavori, con lo stesso numero.
+import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:printing/printing.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../app.dart';
 import '../dati/campi_cliente.dart';
@@ -16,6 +21,7 @@ import '../tema.dart';
 import 'cartella.dart' show pulsanteAggiungi;
 import 'nota.dart';
 import 'scheda.dart';
+import 'stampa.dart' show pdfStorico;
 
 /// I nomi dei dati del cliente proposti: quelli del settore (per l'officina Targa, Modello, Km).
 List<String> nomiDatiCliente() => modelloScelto?.campi ?? const [];
@@ -1040,6 +1046,59 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
   }
 }
 
+/// Il nome del PDF dello storico: uno per cliente, salvato di nuovo si aggiorna.
+String nomeFileStorico(Cartella c) =>
+    '${'Storico lavori ${c.nome}'.replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim()}.pdf';
+
+Future<Uint8List> _pdfStorico(Cartella c) =>
+    pdfStorico([for (final (_, s) in lavoriDelCliente(c.id)) s], cliente: c.nome, contatti: [c.telefono, c.email, c.indirizzo]);
+
+/// Stampa lo storico dei lavori del cliente: un solo PDF con tutti i lavori e il totale.
+Future<void> stampaStorico(BuildContext context, Cartella c) async {
+  try {
+    final pdf = await _pdfStorico(c);
+    await Printing.layoutPdf(onLayout: (_) async => pdf, name: nomeFileStorico(c));
+  } catch (e) {
+    if (context.mounted) avviso(context, fraseErrore('Non sono riuscito a preparare la stampa.', e));
+  }
+}
+
+/// Manda lo storico al cliente: PDF, messaggio di testo o PDF salvato nella sua cartella.
+Future<void> mandaStorico(BuildContext context, Cartella c) async {
+  final scelta = await scegli<String>(context, 'Manda lo storico', [
+    ('pdf', Icons.picture_as_pdf_rounded, 'Come PDF (WhatsApp, email…)'),
+    ('testo', Icons.chat_rounded, 'Come messaggio di testo'),
+    ('salva', Icons.save_alt_rounded, 'Salva il PDF nella cartella del cliente'),
+  ]);
+  if (scelta == null || !context.mounted) return;
+  try {
+    if (scelta == 'testo') {
+      await SharePlus.instance.share(
+          ShareParams(text: riepilogoStorico(c.nome, [for (final (_, s) in lavoriDelCliente(c.id)) s])));
+      return;
+    }
+    final pdf = await _pdfStorico(c);
+    final nome = nomeFileStorico(c);
+    if (scelta == 'salva') {
+      // salvato di nuovo: il PDF di prima si aggiorna, non se ne aggiunge un altro
+      final uguale = archivio.documentiIn(c.id).where((d) => d.nome.toLowerCase() == nome.toLowerCase()).firstOrNull;
+      if (uguale != null) {
+        await archivio.sostituisciDocumento(uguale, Stream.value(pdf));
+      } else {
+        await archivio.aggiungiDocumento(c.id, nome, Stream.value(pdf));
+      }
+      if (context.mounted) avviso(context, 'PDF ${uguale != null ? 'aggiornato' : 'salvato'} nella cartella di ${c.nome}');
+      return;
+    }
+    final dir = await getTemporaryDirectory();
+    final f = await File('${dir.path}/schede/$nome').create(recursive: true);
+    await f.writeAsBytes(pdf);
+    await SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: 'application/pdf')], text: 'Storico lavori'));
+  } catch (e) {
+    if (context.mounted) avviso(context, fraseErrore('Non sono riuscito a preparare lo storico.', e));
+  }
+}
+
 /// Lo storico dei lavori di un cliente: ogni scheda con data, vettura e totale, e il totale di tutte.
 class SchermataStorico extends StatelessWidget {
   const SchermataStorico(this.cliente, {super.key});
@@ -1134,6 +1193,18 @@ class SchermataStorico extends StatelessWidget {
                           ),
                         ),
                       ),
+                    // un solo PDF con tutti i lavori e il totale, come nella scheda: al cliente o in stampa
+                    if (c != null) ...[
+                      const SizedBox(height: 8),
+                      BottoneTk(testo: 'Manda al cliente', icona: Icons.share_rounded, onTap: () => mandaStorico(context, c)),
+                      const SizedBox(height: 10),
+                      BottoneTk(
+                        testo: 'Stampa lo storico',
+                        icona: Icons.print_rounded,
+                        chiaro: true,
+                        onTap: () => stampaStorico(context, c),
+                      ),
+                    ],
                   ],
                 ],
               ),

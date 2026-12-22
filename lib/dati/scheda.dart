@@ -512,3 +512,26 @@ List<Modello> tuttiIModelli(List<Modello> personali) {
       if (!modelliPronti.any((p) => p.id == m.id)) m,
   ];
 }
+
+/// Lo storico dei lavori di un cliente come messaggio (WhatsApp, email…): una riga per lavoro, poi il totale di tutti.
+String riepilogoStorico(String cliente, List<Scheda> lavori) {
+  final b = StringBuffer()..writeln('*Storico lavori*');
+  if (cliente.trim().isNotEmpty) b.writeln(cliente.trim());
+  b.writeln();
+  for (final s in lavori) {
+    final cosa = [s.titolo, s.oggetto].where((x) => x.trim().isNotEmpty).join(' · ');
+    final righe = s.righe.where((r) => !r.vuota).map((r) => r.testi.where((t) => t.trim().isNotEmpty).join(' ')).join(', ');
+    b.writeln('• ${giornoScritto(s.data)} $cosa: ${euro(s.totale)}');
+    if (righe.isNotEmpty) b.writeln('  $righe');
+  }
+  final imponibile = lavori.fold(0, (a, s) => a + s.imponibile);
+  final iva = lavori.fold(0, (a, s) => a + s.iva);
+  b.writeln();
+  if (iva > 0) {
+    b
+      ..writeln('Imponibile: ${euro(imponibile)}')
+      ..writeln('IVA: ${euro(iva)}');
+  }
+  b.write('*Totale: ${euro(imponibile + iva)}*');
+  return b.toString();
+}

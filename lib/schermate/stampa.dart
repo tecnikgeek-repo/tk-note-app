@@ -150,6 +150,163 @@ Future<void> salvaCopia(BuildContext context, Documento d) async {
   );
 }
 
+/// La tabella delle righe di una scheda (anche nello storico). Sconto e IVA solo se qualche riga li ha: le schede di
+/// sempre restano come prima. Nell'accettazione i prezzi a zero restano in bianco e ci sono [vuote] righe da riempire.
+pw.Widget _tabellaRighe(Scheda s, {int vuote = 0}) {
+  final grigio = PdfColor.fromInt(0xFFCBD5E1);
+  final chiaro = PdfColor.fromInt(0xFFF1F5F9);
+  final righe = s.righe.where((r) => !r.vuota).toList();
+  final acc = s.accettazione;
+  final conSconto = s.conSconto, conIva = s.conIva;
+  final extra = (conSconto ? 1 : 0) + (conIva ? 1 : 0);
+  String prezzo(int c) => acc && c == 0 ? '' : euro(c);
+  String perCento(double x) => x > 0 ? '${numeroScritto(x)}%' : '';
+  pw.Widget cella(String t, {bool grassetto = false, bool destra = false}) => pw.Padding(
+        padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+        child: pw.Text(t,
+            textAlign: destra ? pw.TextAlign.right : pw.TextAlign.left,
+            style: pw.TextStyle(fontSize: 9.5, fontWeight: grassetto ? pw.FontWeight.bold : null)),
+      );
+  return pw.Table(
+        border: pw.TableBorder(horizontalInside: pw.BorderSide(color: grigio, width: .5), bottom: pw.BorderSide(color: grigio)),
+        columnWidths: {
+          for (var k = 0; k < s.colonne.length; k++)
+            k: pw.FlexColumnWidth(s.colonne[k].toLowerCase().startsWith('desc') ||
+                    s.colonne[k].toLowerCase().startsWith('lavoraz') ||
+                    s.colonne.length == 1
+                ? 5
+                : 2),
+          s.colonne.length: const pw.FlexColumnWidth(1.2),
+          s.colonne.length + 1: const pw.FlexColumnWidth(1.8),
+          s.colonne.length + 2: pw.FlexColumnWidth(extra > 0 ? 1.1 : 1.9),
+          if (extra > 1) s.colonne.length + 3: const pw.FlexColumnWidth(1.1),
+          s.colonne.length + 2 + extra: const pw.FlexColumnWidth(1.9),
+        },
+        children: [
+          pw.TableRow(decoration: pw.BoxDecoration(color: chiaro), children: [
+            for (final c in s.colonne) cella(c, grassetto: true),
+            cella(s.nomeQuantita, grassetto: true, destra: true),
+            cella('Prezzo', grassetto: true, destra: true),
+            if (conSconto) cella('Sconto', grassetto: true, destra: true),
+            if (conIva) cella('IVA', grassetto: true, destra: true),
+            cella('Importo', grassetto: true, destra: true),
+          ]),
+          for (final r in righe)
+            pw.TableRow(children: [
+              for (var k = 0; k < s.colonne.length; k++) cella(k < r.testi.length ? r.testi[k] : ''),
+              cella(numeroScritto(r.quante), destra: true),
+              cella(prezzo(r.prezzo), destra: true),
+              if (conSconto) cella(perCento(r.sconto), destra: true),
+              if (conIva) cella(perCento(r.iva), destra: true),
+              cella(prezzo(r.importo), destra: true),
+            ]),
+          for (var i = 0; i < vuote; i++)
+            pw.TableRow(children: [
+              for (var k = 0; k < s.colonne.length + 3 + extra; k++) pw.SizedBox(height: 22),
+            ]),
+        ],
+      );
+}
+
+/// Lo storico dei lavori di un cliente in un solo PDF: ogni scheda con data, dati, righe e totale, poi il totale di tutte.
+Future<Uint8List> pdfStorico(List<Scheda> lavori,
+    {String cliente = '', List<String> contatti = const [], Map<String, String>? intestazione}) async {
+  final doc = pw.Document(theme: await _tema(), title: 'Storico lavori $cliente'.trim());
+  final dati = intestazione ?? impostazioni.intestazione;
+  final (attivita, righeAttivita) = righeIntestazione(dati);
+  final navyPdf = PdfColor.fromInt(0xFF0F172A);
+  final accentoPdf = PdfColor.fromInt(0xFFEA580C);
+  final grigio = PdfColor.fromInt(0xFFCBD5E1);
+  final imponibile = lavori.fold(0, (a, s) => a + s.imponibile);
+  final iva = lavori.fold(0, (a, s) => a + s.iva);
+  final totale = imponibile + iva;
+  final oggi = DateTime.now();
+  doc.addPage(pw.MultiPage(
+    pageFormat: PdfPageFormat.a4,
+    margin: const pw.EdgeInsets.all(36),
+    footer: (c) => pw.Align(
+        alignment: pw.Alignment.centerRight,
+        child: pw.Text('${c.pageNumber} / ${c.pagesCount}', style: const pw.TextStyle(fontSize: 8))),
+    build: (_) => [
+      if (attivita.isNotEmpty || righeAttivita.isNotEmpty) ...[
+        pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+          if (attivita.isNotEmpty)
+            pw.Text(attivita, style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, color: navyPdf)),
+          for (final r in righeAttivita) pw.Text(r, style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700)),
+        ]),
+        pw.Container(height: .6, color: grigio, margin: const pw.EdgeInsets.only(top: 8, bottom: 14)),
+      ],
+      pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+        pw.Expanded(
+          child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+            pw.Text('Storico lavori', style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold, color: navyPdf)),
+            pw.SizedBox(height: 3),
+            pw.Text('${lavori.length == 1 ? '1 lavoro' : '${lavori.length} lavori'} · al ${giornoScritto(oggi)}',
+                style: const pw.TextStyle(fontSize: 10.5)),
+          ]),
+        ),
+        if (cliente.trim().isNotEmpty)
+          pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
+            pw.Text('CLIENTE', style: pw.TextStyle(fontSize: 8, color: PdfColors.grey600, fontWeight: pw.FontWeight.bold)),
+            pw.Text(cliente.trim(), style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
+            for (final c in contatti.where((c) => c.trim().isNotEmpty)) pw.Text(c.trim(), style: const pw.TextStyle(fontSize: 9)),
+          ]),
+      ]),
+      pw.Container(height: 2, color: accentoPdf, margin: const pw.EdgeInsets.symmetric(vertical: 12)),
+      for (final s in lavori) ...[
+        pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
+          pw.Expanded(
+            child: pw.Text([giornoScritto(s.data), s.titolo].join(' · '),
+                style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold, color: navyPdf)),
+          ),
+          pw.Text(euro(s.totale), style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold, color: navyPdf)),
+        ]),
+        if (s.campi.any((c) => c.valore.trim().isNotEmpty))
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(top: 2),
+            child: pw.Text(
+                s.campi.where((c) => c.valore.trim().isNotEmpty).map((c) => '${c.nome}: ${c.valore.trim()}').join('   '),
+                style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
+          ),
+        pw.SizedBox(height: 5),
+        if (s.righe.any((r) => !r.vuota)) _tabellaRighe(s),
+        if (s.iva > 0)
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(top: 4, right: 5),
+            child: pw.Align(
+              alignment: pw.Alignment.centerRight,
+              child: pw.Text('Imponibile ${euro(s.imponibile)} · IVA ${euro(s.iva)} · Totale ${euro(s.totale)}',
+                  style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
+            ),
+          ),
+        pw.SizedBox(height: 16),
+      ],
+      if (iva > 0)
+        pw.Align(
+          alignment: pw.Alignment.centerRight,
+          child: pw.Padding(
+            padding: const pw.EdgeInsets.only(right: 14, bottom: 6),
+            child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
+              pw.Text('Imponibile  ${euro(imponibile)}', style: const pw.TextStyle(fontSize: 10.5)),
+              pw.SizedBox(height: 2),
+              pw.Text('IVA  ${euro(iva)}', style: const pw.TextStyle(fontSize: 10.5)),
+            ]),
+          ),
+        ),
+      pw.Align(
+        alignment: pw.Alignment.centerRight,
+        child: pw.Container(
+          padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: pw.BoxDecoration(color: navyPdf, borderRadius: pw.BorderRadius.circular(6)),
+          child: pw.Text('Totale di tutti i lavori  ${euro(totale)}',
+              style: pw.TextStyle(color: PdfColors.white, fontSize: 14, fontWeight: pw.FontWeight.bold)),
+        ),
+      ),
+    ],
+  ));
+  return doc.save();
+}
+
 Future<Uint8List> pdfDaScheda(Scheda s,
     {String cliente = '', List<String> contatti = const [], Map<String, String>? intestazione}) async {
   final doc = pw.Document(theme: await _tema(), title: s.titolo);
@@ -160,23 +317,11 @@ Future<Uint8List> pdfDaScheda(Scheda s,
   final navyPdf = PdfColor.fromInt(0xFF0F172A);
   final accentoPdf = PdfColor.fromInt(0xFFEA580C);
   final grigio = PdfColor.fromInt(0xFFCBD5E1);
-  final chiaro = PdfColor.fromInt(0xFFF1F5F9);
   final righe = s.righe.where((r) => !r.vuota).toList();
   // l'accettazione si stampa da riempire a penna: righe vuote per ricambi e lavori fatti, prezzi a zero lasciati in bianco
   final acc = s.accettazione;
   final vuote = acc ? (righe.length < 12 ? 15 - righe.length : 3) : 0;
   final soldi = !acc || s.totale > 0;
-  // sconto e IVA solo se qualche riga li ha: le schede di sempre restano come prima
-  final conSconto = s.conSconto, conIva = s.conIva;
-  final extra = (conSconto ? 1 : 0) + (conIva ? 1 : 0);
-  String prezzo(int c) => acc && c == 0 ? '' : euro(c);
-  String perCento(double x) => x > 0 ? '${numeroScritto(x)}%' : '';
-  pw.Widget cella(String t, {bool grassetto = false, bool destra = false, PdfColor? colore}) => pw.Padding(
-        padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 4),
-        child: pw.Text(t,
-            textAlign: destra ? pw.TextAlign.right : pw.TextAlign.left,
-            style: pw.TextStyle(fontSize: 9.5, fontWeight: grassetto ? pw.FontWeight.bold : null, color: colore)),
-      );
   doc.addPage(pw.MultiPage(
     pageFormat: PdfPageFormat.a4,
     margin: const pw.EdgeInsets.all(36),
@@ -235,45 +380,7 @@ Future<Uint8List> pdfDaScheda(Scheda s,
         pw.Text('LAVORI E RICAMBI', style: pw.TextStyle(fontSize: 8, color: PdfColors.grey600, fontWeight: pw.FontWeight.bold)),
         pw.SizedBox(height: 4),
       ],
-      pw.Table(
-        border: pw.TableBorder(horizontalInside: pw.BorderSide(color: grigio, width: .5), bottom: pw.BorderSide(color: grigio)),
-        columnWidths: {
-          for (var k = 0; k < s.colonne.length; k++)
-            k: pw.FlexColumnWidth(s.colonne[k].toLowerCase().startsWith('desc') ||
-                    s.colonne[k].toLowerCase().startsWith('lavoraz') ||
-                    s.colonne.length == 1
-                ? 5
-                : 2),
-          s.colonne.length: const pw.FlexColumnWidth(1.2),
-          s.colonne.length + 1: const pw.FlexColumnWidth(1.8),
-          s.colonne.length + 2: pw.FlexColumnWidth(extra > 0 ? 1.1 : 1.9),
-          if (extra > 1) s.colonne.length + 3: const pw.FlexColumnWidth(1.1),
-          s.colonne.length + 2 + extra: const pw.FlexColumnWidth(1.9),
-        },
-        children: [
-          pw.TableRow(decoration: pw.BoxDecoration(color: chiaro), children: [
-            for (final c in s.colonne) cella(c, grassetto: true),
-            cella(s.nomeQuantita, grassetto: true, destra: true),
-            cella('Prezzo', grassetto: true, destra: true),
-            if (conSconto) cella('Sconto', grassetto: true, destra: true),
-            if (conIva) cella('IVA', grassetto: true, destra: true),
-            cella('Importo', grassetto: true, destra: true),
-          ]),
-          for (final r in righe)
-            pw.TableRow(children: [
-              for (var k = 0; k < s.colonne.length; k++) cella(k < r.testi.length ? r.testi[k] : ''),
-              cella(numeroScritto(r.quante), destra: true),
-              cella(prezzo(r.prezzo), destra: true),
-              if (conSconto) cella(perCento(r.sconto), destra: true),
-              if (conIva) cella(perCento(r.iva), destra: true),
-              cella(prezzo(r.importo), destra: true),
-            ]),
-          for (var i = 0; i < vuote; i++)
-            pw.TableRow(children: [
-              for (var k = 0; k < s.colonne.length + 3 + extra; k++) pw.SizedBox(height: 22),
-            ]),
-        ],
-      ),
+      _tabellaRighe(s, vuote: vuote),
       pw.SizedBox(height: 10),
       if (soldi && s.iva > 0)
         pw.Align(

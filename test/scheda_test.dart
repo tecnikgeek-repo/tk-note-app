@@ -60,6 +60,23 @@ void main() {
     ivaRigheNuove = 0;
   });
 
+  test('lo storico del cliente come messaggio, col totale di tutti i lavori', () {
+    final a = Scheda.daModello(modelliPronti.firstWhere((m) => m.id == 'auto'))
+      ..data = DateTime(2026, 12, 22)
+      ..campi = [Campo('Targa', 'AB123CD')]
+      ..righe = [RigaScheda(testi: ['0986494', 'Pastiglie freni'], prezzo: 4000, sconto: 10, iva: 22)];
+    final b = Scheda.daModello(modelliPronti.firstWhere((m) => m.id == 'auto'))
+      ..data = DateTime(2026, 11, 20)
+      ..righe = [RigaScheda(testi: ['', 'Cambio olio e filtri'], prezzo: 8500)];
+    expect(
+      riepilogoStorico('Mario Rossi', [a, b]),
+      '*Storico lavori*\nMario Rossi\n\n'
+      '• 22/12/2026 Manutenzione auto · AB123CD: 43,92 €\n  0986494 Pastiglie freni\n'
+      '• 20/11/2026 Manutenzione auto: 85,00 €\n  Cambio olio e filtri\n\n'
+      'Imponibile: 121,00 €\nIVA: 7,92 €\n*Totale: 128,92 €*',
+    );
+  });
+
   test('una scheda vuota resta una scheda', () {
     final s = Scheda.daModello(modelliPronti.first);
     final r = Scheda.daTesto(s.testo);
