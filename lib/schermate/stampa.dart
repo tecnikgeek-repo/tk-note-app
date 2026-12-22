@@ -176,7 +176,7 @@ pw.Widget _tabellaRighe(Scheda s, {int vuote = 0}) {
                     s.colonne.length == 1
                 ? 5
                 : 2),
-          s.colonne.length: const pw.FlexColumnWidth(1.2),
+          s.colonne.length: pw.FlexColumnWidth(extra > 0 ? 1.6 : 1.2),
           s.colonne.length + 1: const pw.FlexColumnWidth(1.8),
           s.colonne.length + 2: pw.FlexColumnWidth(extra > 0 ? 1.1 : 1.9),
           if (extra > 1) s.colonne.length + 3: const pw.FlexColumnWidth(1.1),
