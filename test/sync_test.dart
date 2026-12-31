@@ -133,6 +133,26 @@ void main() {
     expect(uno.a.documenti, hasLength(1));
   });
 
+  test('modificato più volte mentre l\'altro telefono è fermo: niente «altra versione»', () async {
+    // l'altro telefono resta indietro con la v1: non è una modifica sua, è solo vecchio
+    final c = await uno.a.salvaCartella(Cartella(nome: 'Materiale'));
+    final d = await uno.a.aggiungiDocumento(c.id, 'Da ordinare.xlsx', dati('v1'));
+    await uno.sync();
+    await due.sync();
+    for (final v in ['v2', 'v3', 'v4', 'v5']) {
+      await uno.scrivi(uno.a.documenti.single, v);
+      await uno.sync();
+    }
+    expect(uno.a.documenti, hasLength(1));
+    expect(uno.a.fileDi(uno.a.documenti.single).readAsStringSync(), 'v5');
+    expect(uno.a.documenti.single.uid, d.uid);
+    await due.sync();
+    await uno.sync();
+    expect(due.a.documenti, hasLength(1));
+    expect(due.a.fileDi(due.a.documenti.single).readAsStringSync(), 'v5');
+    expect(uno.a.documenti, hasLength(1));
+  });
+
   test('cartella eliminata mentre di là ci si mette un documento: non si perde', () async {
     final c = await uno.a.salvaCartella(Cartella(nome: 'C'));
     await uno.sync();

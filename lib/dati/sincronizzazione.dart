@@ -94,8 +94,8 @@ class Sincronizzatore {
         await nuvola.carica(nome, copia);
         doc[nome] = FileNuvola('', nome, DateTime.now());
       }
-      if (d.hashSync != d.hash) {
-        d.hashSync = d.hash;
+      if (_versioni(d).firstOrNull != d.hash) {
+        d.hashSync = _conVersione(d.hash, d);
         await a.scriviRiga(d);
       }
     }
@@ -192,8 +192,10 @@ class Sincronizzatore {
       final d = doc[r['uid']];
       final remoto = r['hash'] as String;
       final diverso = d != null && remoto != d.hash;
-      // cambiato qui E di là dopo l'ultima volta: si tengono tutti e due
-      final conflitto = diverso && d.hashSync.isNotEmpty && d.hash != d.hashSync && remoto != d.hashSync;
+      // cambiato qui E di là dopo l'ultima volta: si tengono tutti e due. Una versione già vista non è una modifica
+      // di là: è un dispositivo rimasto indietro (prima ogni salvataggio faceva un'«altra versione» in più)
+      final visti = d == null ? const <String>[] : _versioni(d);
+      final conflitto = diverso && visti.isNotEmpty && d.hash != visti.first && !visti.contains(remoto);
       final vinceDiLa = d == null || (r['agg'] as int) > d.agg;
       if (!vinceDiLa && !conflitto) continue;
       File? nuovo;
@@ -210,7 +212,7 @@ class Sincronizzatore {
         await a.aggiungiDocumento(d.cartella, _nomeCopia(vinceDiLa ? d.nome : nomeRemoto), perdente.openRead());
       }
       if (!vinceDiLa) {
-        d.hashSync = remoto; // l'altra versione è al sicuro nella copia
+        d.hashSync = _conVersione(remoto, d); // l'altra versione è al sicuro nella copia
         await a.scriviRiga(d);
         continue;
       }
@@ -228,7 +230,7 @@ class Sincronizzatore {
         'id': d?.id ?? 0,
         'cartella': cartella,
         'file': d?.file ?? '${DateTime.now().microsecondsSinceEpoch}$est',
-        'hash_sync': remoto,
+        'hash_sync': d == null ? remoto : _conVersione(remoto, d),
       });
       if (nuovo != null) {
         await a.cartellaDocumenti.create(recursive: true);
@@ -239,6 +241,12 @@ class Sincronizzatore {
       doc[x.uid] = x;
     }
   }
+
+  /// Le versioni di un documento già passate dalla nuvola, la più recente prima (in hashSync, separate da virgole:
+  /// resta un dato di questo telefono, non si manda agli altri).
+  static List<String> _versioni(Documento d) => d.hashSync.isEmpty ? const [] : d.hashSync.split(',');
+
+  static String _conVersione(String h, Documento d) => [h, ..._versioni(d).where((x) => x != h)].take(30).join(',');
 
   static String _nomeCopia(String nome) =>
       '${p.basenameWithoutExtension(nome)} (altra versione)${p.extension(nome)}';

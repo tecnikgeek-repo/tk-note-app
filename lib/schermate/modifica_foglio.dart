@@ -379,6 +379,22 @@ Future<void> modificaFoglio(BuildContext context, Documento d, List<Foglio> fogl
   }
   final base = d.nome.contains('.') ? d.nome.substring(0, d.nome.lastIndexOf('.')) : d.nome;
   final nome = '$base (da modificare).xlsx';
+  // la copia c'è già: si continua lì, non se ne fa un'altra a ogni modifica
+  final gia = archivio.documentiIn(d.cartella).where((x) => x.id != d.id && x.nome.toLowerCase() == nome.toLowerCase()).firstOrNull;
+  if (gia != null) {
+    try {
+      final b = await archivio.fileDi(gia).readAsBytes();
+      final letti = leggiDocumento(('xlsx', b));
+      if (letti is List<Foglio> && context.mounted) {
+        avviso(context, 'Continui in «$nome», la copia che stai già modificando');
+        await Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => SchermataModificaFoglio(gia, letti)));
+        return;
+      }
+    } catch (_) {
+      // copia illeggibile: se ne fa una nuova qui sotto
+    }
+    if (!context.mounted) return;
+  }
   final si = await conferma(context, 'Modificare una copia?',
       'Il foglio si modifica in «$nome», nella stessa cartella: l\'originale resta com\'è. '
       'Nella copia restano testi e numeri, non le formule, i colori e i bordi.',
