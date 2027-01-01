@@ -88,7 +88,9 @@ enum Ripeti {
   giorno('Ogni giorno'),
   settimana('Ogni settimana'),
   mese('Ogni mese'),
-  anno('Ogni anno');
+  anno('Ogni anno'),
+  // in fondo: le versioni vecchie leggono un numero che non conoscono come «ogni anno»
+  dueAnni('Ogni 2 anni');
 
   const Ripeti(this.etichetta);
   final String etichetta;

@@ -27,6 +27,7 @@ DateTime? prossima(DateTime inizio, Ripeti r, DateTime da) {
     Ripeti.settimana => [for (var i = giorni ~/ 7; i <= giorni ~/ 7 + 2; i++) giorno(i * 7)],
     Ripeti.mese => [for (var i = mesi; i <= mesi + 1; i++) mese(i)],
     Ripeti.anno => [for (var i = anni; i <= anni + 1; i++) mese(i * 12)],
+    Ripeti.dueAnni => [for (var i = anni ~/ 2; i <= anni ~/ 2 + 1; i++) mese(i * 24)],
   };
   for (final d in prove) {
     if (d.isAfter(da)) return d;

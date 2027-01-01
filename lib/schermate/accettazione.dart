@@ -16,10 +16,13 @@ import '../dati/campi_cliente.dart';
 import '../dati/conto.dart' show euro, giornoScritto;
 import '../dati/coppia.dart';
 import '../dati/modelli.dart';
+import '../dati/promemoria.dart' show prossima;
+import '../dati/scadenze.dart';
 import '../dati/scheda.dart';
 import '../tema.dart';
 import 'cartella.dart' show pulsanteAggiungi;
 import 'nota.dart';
+import 'scegli_giorno.dart';
 import 'scheda.dart';
 import 'stampa.dart' show pdfStorico;
 
@@ -117,6 +120,105 @@ class _EditorCampiState extends State<EditorCampi> {
           icon: const Icon(Icons.add_rounded),
           label: const Text('Aggiungi un dato'),
         ),
+      ),
+    ],
+  );
+}
+
+/// Salva le scadenze della vettura come note con il promemoria nella cartella del cliente.
+Future<void> salvaScadenze(int cartella, List<Campo> mezzo, List<Scadenza> scadenze) async {
+  final (salva, togli) = notePerScadenze(scadenze, cartella, mezzo, colore: impostazioni.coloreNuove);
+  for (final n in salva) {
+    await archivio.salvaNota(n);
+  }
+  for (final n in togli) {
+    await archivio.cestina(n);
+  }
+}
+
+/// La vettura esce dall'archivio del cliente: le sue scadenze non devono più suonare.
+Future<void> togliScadenze(int cartella, List<Campo> mezzo) async {
+  for (final s in leggiScadenze(archivio.tutteNote, cartella, targaDi(mezzo))) {
+    if (s.nota != null) await archivio.cestina(s.nota!);
+  }
+}
+
+/// Revisione e bollo: il giorno e ogni quanto. Quel giorno alle 9 arriva la notifica, sul telefono e sul computer.
+/// Lavora sulla lista che riceve: si salva con la vettura.
+class EditorScadenze extends StatefulWidget {
+  const EditorScadenze(this.scadenze, {super.key});
+
+  final List<Scadenza> scadenze;
+
+  @override
+  State<EditorScadenze> createState() => _EditorScadenzeState();
+}
+
+class _EditorScadenzeState extends State<EditorScadenze> {
+  Future<void> _cambia(Scadenza s) async {
+    if (s.giorno != null) {
+      final x = await scegli<String>(context, s.tipo, [
+        ('cambia', Icons.edit_calendar_rounded, 'Cambia la data'),
+        ('togli', Icons.event_busy_rounded, 'Togli la scadenza'),
+      ]);
+      if (x == null || !mounted) return;
+      if (x == 'togli') {
+        setState(() => s.giorno = null);
+        return;
+      }
+    }
+    final ora = DateTime.now();
+    final oggi = DateTime(ora.year, ora.month, ora.day);
+    final g = await scegliGiorno(context,
+        iniziale: s.giorno ?? oggi, primo: DateTime(ora.year - 10), ultimo: DateTime(ora.year + 20));
+    if (g == null || !mounted) return;
+    final r = await scegli<Ripeti>(
+      context,
+      'La notifica ti serve…',
+      [
+        (Ripeti.mai, Icons.looks_one_rounded, 'Solo questa volta'),
+        (Ripeti.anno, Icons.repeat_rounded, 'Ogni anno'),
+        (Ripeti.dueAnni, Icons.repeat_rounded, 'Ogni 2 anni'),
+      ],
+      attuale: s.giorno != null ? s.ripeti : (s.tipo == 'Revisione' ? Ripeti.dueAnni : Ripeti.anno),
+    );
+    if (r == null || !mounted) return;
+    if (r == Ripeti.mai && DateTime(g.year, g.month, g.day, oraScadenzaMezzo).isBefore(ora)) {
+      avviso(context, 'Questa data è già passata: scegline una più avanti, o fai ripetere la notifica.');
+      return;
+    }
+    final si = await promemoria?.permesso() ?? true;
+    if (!mounted) return;
+    if (!si) avviso(context, 'Le notifiche sono spente: accendile nelle impostazioni del telefono per sentire l\'avviso.');
+    setState(() {
+      s.giorno = g;
+      s.ripeti = r;
+    });
+  }
+
+  String _quando(Scadenza s) {
+    final g = s.giorno!;
+    final inizio = DateTime(g.year, g.month, g.day, oraScadenzaMezzo);
+    final p = prossima(inizio, s.ripeti, DateTime.now()) ?? inizio;
+    return '${giornoScritto(p)}${s.ripeti == Ripeti.mai ? '' : ' · ${s.ripeti.etichetta.toLowerCase()}'}';
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final s in widget.scadenze)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(s.tipo == 'Bollo' ? Icons.receipt_long_rounded : Icons.fact_check_rounded),
+          title: Text('Scadenza ${s.tipo.toLowerCase()}'),
+          subtitle: Text(s.giorno == null ? 'Tocca per mettere la data' : _quando(s)),
+          trailing: Icon(s.giorno == null ? Icons.add_rounded : Icons.notifications_active_rounded),
+          onTap: () => _cambia(s),
+        ),
+      const Text(
+        'Il giorno della scadenza, alle 9, ti arriva la notifica.',
+        style: TextStyle(color: grigio500, fontSize: 12),
       ),
     ],
   );
@@ -460,6 +562,8 @@ class _SchermataMezzoState extends State<SchermataMezzo> {
   late final List<List<Campo>> _mezzi = leggiMezzi(_c?.campi ?? '');
   late final List<Campo> _campi = campiDaMostrare(
       widget.indice != null && widget.indice! < _mezzi.length ? scriviCampi(_mezzi[widget.indice!]) : '');
+  late final List<Scadenza> _scadenze = leggiScadenze(archivio.tutteNote, _c?.id,
+      widget.indice != null && widget.indice! < _mezzi.length ? targaDi(_mezzi[widget.indice!]) : '');
 
   Future<void> _salva() async {
     final c = _c;
@@ -480,6 +584,7 @@ class _SchermataMezzoState extends State<SchermataMezzo> {
     }
     c.campi = scriviMezzi(_mezzi);
     await archivio.salvaCartella(c);
+    if (conScadenze(modelloScelto)) await salvaScadenze(c.id, m, _scadenze);
     if (mounted) Navigator.pop(context);
   }
 
@@ -487,10 +592,12 @@ class _SchermataMezzoState extends State<SchermataMezzo> {
     final c = _c, i = widget.indice;
     if (c == null || i == null || i >= _mezzi.length) return;
     if (!await conferma(context, 'Togliere ${nomeMezzo(_mezzi[i])}?',
-        'Non compare più fra quelli di ${c.nome}. Le schede dei lavori già fatti restano nella cartella.',
+        'Non compare più fra quelli di ${c.nome} e le sue scadenze si tolgono. Le schede dei lavori già fatti restano '
+            'nella cartella.',
         si: 'Togli')) {
       return;
     }
+    await togliScadenze(c.id, _mezzi[i]);
     _mezzi.removeAt(i);
     c.campi = scriviMezzi(_mezzi);
     await archivio.salvaCartella(c);
@@ -517,6 +624,15 @@ class _SchermataMezzoState extends State<SchermataMezzo> {
                   if (i != null && _c != null && i < _mezzi.length) LavoriDelMezzo(_c, _mezzi[i]),
                 ]),
               ),
+              if (conScadenze(modelloScelto)) ...[
+                const SizedBox(height: 14),
+                CardTk(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    const TitoloSezione('Scadenze'),
+                    EditorScadenze(_scadenze),
+                  ]),
+                ),
+              ],
               const SizedBox(height: 16),
               BottoneTk(testo: 'Salva', icona: Icons.check_rounded, onTap: _salva),
               if (i != null) ...[
@@ -664,6 +780,7 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
   late List<List<Campo>> _mezzi = leggiMezzi(widget.cartella?.campi ?? '');
   late int? _scelto = _mezzi.isEmpty ? null : 0;
   late List<Campo> _campi = _datiDel(_scelto);
+  late List<Scadenza> _scadenze = _scadenzeDel(_scelto);
   int _versione = 0; // cambia quando si sceglie un cliente: i dati si ridisegnano con i suoi valori
   bool _salvando = false;
   String? _errore;
@@ -692,8 +809,13 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
     _mezzi = leggiMezzi(c.campi);
     _scelto = _mezzi.isEmpty ? null : 0;
     _campi = _datiDel(_scelto);
+    _scadenze = _scadenzeDel(_scelto);
     _versione++;
   }
+
+  /// Revisione e bollo della vettura scelta (quelli che ci sono già), vuoti per una nuova.
+  List<Scadenza> _scadenzeDel(int? i) =>
+      leggiScadenze(archivio.tutteNote, _cliente?.id, i == null || i >= _mezzi.length ? '' : targaDi(_mezzi[i]));
 
   /// I dati da compilare: quelli della vettura scelta (più quelli del settore che mancano), o vuoti per una nuova.
   /// I km (e gli altri dati della visita) restano vuoti: sono quelli di oggi, si riscrivono.
@@ -708,11 +830,13 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
     if (!await conferma(
       context,
       'Togliere ${nomeMezzo(_mezzi[i])}?',
-      'Non compare più fra quelli di ${c.nome}. Le schede dei lavori già fatti restano nella cartella.',
+      'Non compare più fra quelli di ${c.nome} e le sue scadenze si tolgono. Le schede dei lavori già fatti restano '
+          'nella cartella.',
       si: 'Togli',
     )) {
       return;
     }
+    await togliScadenze(c.id, _mezzi[i]);
     _mezzi.removeAt(i);
     c.campi = scriviMezzi(_mezzi);
     await archivio.salvaCartella(c);
@@ -732,6 +856,7 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
     final k = chiaveMezzo(s.campi);
     final i = k.isEmpty ? -1 : _mezzi.indexWhere((m) => chiaveMezzo(m) == k);
     _scelto = i < 0 ? null : i;
+    _scadenze = _scadenzeDel(_scelto);
     _campi = [for (final x in s.campi) Campo(x.nome, x.valore)];
     for (final x in campiDaMostrare('')) {
       if (!_campi.any((y) => y.nome.toLowerCase().trim() == x.nome.toLowerCase().trim())) _campi.add(x);
@@ -744,6 +869,7 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
   void _scegli(int? i) => setState(() {
     _scelto = i;
     _campi = _datiDel(i);
+    _scadenze = _scadenzeDel(i);
     _versione++;
   });
 
@@ -789,6 +915,8 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
         ]);
       }
       await archivio.salvaCartella(c);
+      // revisione e bollo: note con il promemoria nella cartella del cliente
+      if (conScadenze(modelloScelto)) await salvaScadenze(c.id, _campi, _scadenze);
 
       // la scheda dell'accettazione nella sua cartella, con i dati di oggi e i lavori richiesti
       final m = modelloScelto ?? modelli.first;
@@ -984,6 +1112,10 @@ class _SchermataAccettazioneState extends State<SchermataAccettazione> {
                       // subito sotto la vettura scelta: in fondo ai dati non si vedeva
                       if (_scelto != null && _cliente != null) LavoriDelMezzo(_cliente!, _mezzi[_scelto!]),
                       EditorCampi(_campi, key: ValueKey(_versione)),
+                      if (conScadenze(modelloScelto)) ...[
+                        const SizedBox(height: 12),
+                        EditorScadenze(_scadenze, key: ValueKey('s$_versione')),
+                      ],
                     ],
                   ),
                 ),
