@@ -184,6 +184,20 @@ void main() {
       expect(find.text('Lavori già fatti (1)'), findsOneWidget);
       expect(find.textContaining('Cambio olio e filtri'), findsOneWidget);
     });
+    // revisione e bollo della Panda: una nota con il promemoria nella cartella del cliente
+    final revisione = Nota(
+        cartella: cliente.id,
+        titolo: 'Revisione AB123CD',
+        testo: 'Scadenza della revisione: AB123CD · Fiat Panda',
+        promemoria: DateTime(2027, 3, 15, 9).millisecondsSinceEpoch,
+        ripeti: Ripeti.dueAnni);
+    await t.runAsync(() => archivio.salvaNota(revisione));
+    await _scatta(t, SchermataMezzo(cliente.id, 0), '16d-vettura-scadenze', prima: () async {
+      expect(find.text('Scadenza revisione'), findsOneWidget);
+      expect(find.textContaining('ogni 2 anni'), findsOneWidget);
+      expect(find.text('Tocca per mettere la data'), findsOneWidget);
+    });
+    await t.runAsync(() => archivio.cestina(revisione));
     await _scatta(t, const SchermataAttivita(), '17-attivita');
     // sconto e IVA nelle righe, poi lo storico dei lavori del cliente col totale
     final conIva = Scheda.daModello(modelliPronti.firstWhere((m) => m.id == 'auto'))
