@@ -13,8 +13,9 @@ const oraScadenzaMezzo = 9;
 /// Le ripetizioni che si possono scegliere per una scadenza.
 const ripetiScadenza = [Ripeti.mai, Ripeti.anno, Ripeti.dueAnni];
 
-/// Solo i settori dei mezzi con la targa (officina, moto, gommista…).
-bool conScadenze(Modello? m) => m?.campi.any((c) => c.toLowerCase().contains('targa')) ?? false;
+/// Ogni scheda vettura (o moto), comunque si chiamino i suoi campi, e ogni settore con la targa.
+bool conScadenze(Modello? m) =>
+    m != null && (const {'auto', 'moto'}.contains(m.icona) || m.campi.any((c) => c.toLowerCase().contains('targa')));
 
 /// La targa: il primo valore scritto della vettura, in maiuscolo.
 String targaDi(List<Campo> mezzo) =>

@@ -29,6 +29,15 @@ void main() {
     expect(conScadenze(null), isFalse);
   });
 
+  test('ogni scheda vettura ha le scadenze, anche senza il campo «Targa»', () {
+    final officina = modelliPronti.firstWhere((m) => m.id == 'auto').copia()..campi = ['Tg', 'Veicolo', 'Km'];
+    expect(conScadenze(officina), isTrue);
+    final moto = modelliPronti.firstWhere((m) => m.id == 'moto').copia()..campi = ['Mezzo'];
+    expect(conScadenze(moto), isTrue);
+    final generico = modelliPronti.firstWhere((m) => m.id == 'generico');
+    expect(conScadenze(generico), isFalse);
+  });
+
   test('revisione e bollo diventano note con il promemoria, si ritrovano e si tolgono', () {
     final vuote = leggiScadenze(const [], 7, targaDi(mezzo));
     expect(vuote.map((s) => s.tipo), ['Revisione', 'Bollo']);
